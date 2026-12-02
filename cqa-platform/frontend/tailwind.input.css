@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .input { @apply mt-1 block w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-navy focus:outline-none focus:ring-2 focus:ring-sun; }
+  .label { @apply block text-sm font-medium text-slate-700; }
+  .btn { @apply inline-block rounded-md border border-navy px-3 py-1.5 text-sm font-semibold text-navy hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sun; }
+  .btn-primary { @apply inline-block rounded-md bg-sun px-3 py-1.5 text-sm font-semibold text-slate-900 hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-navy; }
+  .status-Active { @apply bg-green-50 border-green-400; }
+  .status-Submitted { @apply bg-blue-50 border-blue-300; }
+  .status-In-Progress { @apply bg-amber-50 border-amber-300; }
+}

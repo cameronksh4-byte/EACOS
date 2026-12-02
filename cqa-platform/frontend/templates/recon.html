@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Pay-App Reconciliation{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-navy mb-1">Pay application vs. field verification</h1>
+<p class="text-sm text-slate-500 mb-4">Upload the contractor's schedule of values / pay application (AIA G703 columns) and the field-verified percentages with vendor invoices. All math is deterministic; no AI is involved.</p>
+{% if error %}<div class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">{{ error }}</div>{% endif %}
+<div class="grid gap-6 lg:grid-cols-3">
+<form method="post" action="/recon/new" enctype="multipart/form-data" class="lg:col-span-2 grid gap-3 bg-white border border-slate-200 rounded-lg p-4">
+  <div class="grid sm:grid-cols-3 gap-3">
+    <label class="label sm:col-span-2">Project<input class="input" name="project_name" value="SAMPLE - 500 kW Solar Carport, Pharr TX"></label>
+    <label class="label">Pay app #<input class="input" name="pay_app_number" value="4"></label>
+  </div>
+  <label class="label">A. Pay application CSV (item_no, description, scheduled_value, work_completed_previous, work_completed_this_period, materials_presently_stored, retainage_pct)<input class="input" type="file" name="sov_file" accept=".csv"></label>
+  <label class="label">B. Field verification and invoices CSV (item_no, field_verified_pct, vendor, invoice_number, invoice_date, invoice_amount, material_description)<input class="input" type="file" name="field_file" accept=".csv"></label>
+  <div class="grid sm:grid-cols-2 gap-3">
+    <label class="label">Front-loading threshold (percentage points)<input class="input" name="threshold_pct" value="{{ threshold }}" inputmode="decimal"></label>
+    <label class="label flex items-center gap-2 mt-6"><input type="checkbox" name="use_sample" value="1" checked> Use the sample data in data/samples</label>
+  </div>
+  <div><button class="btn-primary" type="submit">Reconcile</button></div>
+</form>
+<section class="bg-white border border-slate-200 rounded-lg p-4">
+  <h2 class="font-semibold text-navy mb-2">Previous runs</h2>
+  {% if runs %}<ul class="text-sm divide-y divide-slate-100">{% for r in runs %}<li class="py-2"><a class="underline" href="/recon/{{ r.id }}">{{ r.project_name }} · pay app {{ r.pay_app_number }}</a><div class="text-xs text-slate-500">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }} · High flags: {{ r.result.summary.flag_counts.High }}</div></li>{% endfor %}</ul>
+  {% else %}<p class="text-sm text-slate-500">No runs yet.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

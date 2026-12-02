@@ -1,0 +1,18 @@
+<tr id="task-{{ t.id }}" class="border-t border-slate-100 align-top">
+  <td class="p-2">
+    <div class="font-medium">{{ t.title }}</div>
+    <div class="text-xs text-slate-500 max-w-xl">{{ t.description }}</div>
+    {% if t.warning %}<div class="text-xs text-red-700 mt-1 max-w-xl"><b>Flag:</b> {{ t.warning }}</div>{% endif %}
+    {% if t.notes %}<div class="text-xs text-slate-700 mt-1"><b>Notes:</b> {{ t.notes }}</div>{% endif %}
+  </td>
+  <td class="p-2">
+    <select name="status" class="input status-{{ t.status|replace(' ', '-') }}" hx-post="/launch/{{ t.id }}/status" hx-target="#task-{{ t.id }}" hx-swap="outerHTML" aria-label="Status for {{ t.title }}">
+      {% for s in statuses %}<option {% if s == t.status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </td>
+  <td class="p-2 tabular-nums whitespace-nowrap">{{ t.target_date or "" }}</td>
+  <td class="p-2 tabular-nums">{{ t.cost|money if t.cost is not none else "" }}</td>
+  <td class="p-2 text-xs whitespace-nowrap">{% if t.renewal_date %}Renew {{ t.renewal_date }}<br>{% endif %}{% if t.expiration_date %}Expires {{ t.expiration_date }}{% endif %}</td>
+  <td class="p-2">{% if t.portal_url %}<a class="text-navy underline" href="{{ t.portal_url }}" target="_blank" rel="noopener">Open</a>{% endif %}</td>
+  <td class="p-2"><a class="text-navy underline" href="/launch/{{ t.id }}/edit">Edit</a></td>
+</tr>

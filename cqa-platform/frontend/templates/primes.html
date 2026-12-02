@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Prime CRM{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end gap-3 mb-4">
+  <div>
+    <h1 class="text-2xl font-bold text-navy">Prime contractor outreach</h1>
+    <p class="text-sm text-slate-500">GCs, electrical contractors and solar EPCs in the Valley. Seeded rows come from public business listings; add the pre-con or PM contact yourself.</p>
+  </div>
+  <a href="/api/primes.csv" class="btn ml-auto">Export CSV</a>
+</div>
+
+<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white mb-6">
+<table class="w-full text-sm">
+  <thead class="bg-slate-100 text-left"><tr><th class="p-2">Company</th><th class="p-2">Target project</th><th class="p-2">Contact</th>
+  <th class="p-2">Sample sent</th><th class="p-2">Stage</th><th class="p-2">Follow up</th><th class="p-2">Write a message</th><th class="p-2"></th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+  <tr class="border-t border-slate-100 align-top">
+    <td class="p-2"><div class="font-medium">{{ p.company }}</div><div class="text-xs text-slate-500">{{ p.company_type }} · {{ p.city }}</div>{% if p.notes %}<div class="text-xs text-slate-600 max-w-xs">{{ p.notes }}</div>{% endif %}</td>
+    <td class="p-2">{{ p.target_project }}</td>
+    <td class="p-2">{{ p.contact_name }}{% if p.contact_role %}<div class="text-xs text-slate-500">{{ p.contact_role }}</div>{% endif %}<div class="text-xs">{{ p.email }}</div></td>
+    <td class="p-2">{{ "Yes" if p.sample_report_sent else "No" }}</td>
+    <td class="p-2">{{ p.stage }}</td>
+    <td class="p-2 tabular-nums {% if p.follow_up_date and p.follow_up_date <= today %}text-red-700 font-semibold{% endif %}">{{ p.follow_up_date or "" }}</td>
+    <td class="p-2">
+      <select class="input" name="template_id" hx-get="/primes/compose" hx-include="this" hx-vals='{"prime_id": {{ p.id }}}' hx-target="#compose" aria-label="Template for {{ p.company }}">
+        <option value="">Choose a template</option>
+        {% for t in tpls %}<option value="{{ t.id }}">{{ t.channel }}: {{ t.name }}</option>{% endfor %}
+      </select>
+    </td>
+    <td class="p-2"><a class="underline text-navy" href="/primes/{{ p.id }}/edit">Edit</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div id="compose" class="mb-6"></div>
+
+<details class="mb-6 bg-white border border-slate-200 rounded-lg p-4">
+  <summary class="font-semibold text-navy cursor-pointer">Add a company</summary>
+  {% set p = None %}{% include "partials/prime_fields.html" %}
+</details>
+
+<section id="templates" class="bg-white border border-slate-200 rounded-lg p-4">
+  <h2 class="font-semibold text-navy mb-2">Message templates</h2>
+  <p class="text-xs text-slate-500 mb-3">Placeholders: {contact_name} {company} {target_project} {my_name} {my_company} {my_phone} {my_email}. Your details come from the Capability page.</p>
+  {% for t in tpls %}
+  <details class="border-t border-slate-100 py-2">
+    <summary class="cursor-pointer text-sm">{{ t.channel }}: {{ t.name }}</summary>
+    <form method="post" action="/templates/save" class="grid gap-2 mt-2">
+      <input type="hidden" name="tpl_id" value="{{ t.id }}">
+      <div class="grid sm:grid-cols-3 gap-2">
+        <label class="label sm:col-span-2">Name<input class="input" name="name" value="{{ t.name }}"></label>
+        <label class="label">Channel<select class="input" name="channel"><option {% if t.channel == 'Email' %}selected{% endif %}>Email</option><option {% if t.channel == 'LinkedIn' %}selected{% endif %}>LinkedIn</option></select></label>
+      </div>
+      <label class="label">Subject<input class="input" name="subject" value="{{ t.subject }}"></label>
+      <label class="label">Body<textarea class="input font-mono text-xs" name="body" rows="8">{{ t.body }}</textarea></label>
+      <div><button class="btn-primary" type="submit">Save template</button></div>
+    </form>
+  </details>
+  {% endfor %}
+  <details class="border-t border-slate-100 py-2">
+    <summary class="cursor-pointer text-sm font-semibold">New template</summary>
+    <form method="post" action="/templates/save" class="grid gap-2 mt-2">
+      <label class="label">Name<input class="input" name="name" required></label>
+      <label class="label">Channel<select class="input" name="channel"><option>Email</option><option>LinkedIn</option></select></label>
+      <label class="label">Subject<input class="input" name="subject"></label>
+      <label class="label">Body<textarea class="input font-mono text-xs" name="body" rows="6"></textarea></label>
+      <div><button class="btn-primary" type="submit">Add template</button></div>
+    </form>
+  </details>
+</section>
+{% endblock %}

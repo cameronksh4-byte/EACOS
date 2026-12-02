@@ -1,0 +1,26 @@
+<article id="bid-{{ s.id }}" class="bg-white border {% if v.hhs_conflict %}border-red-400{% else %}border-slate-200{% endif %} rounded-lg p-4">
+  <div class="flex flex-wrap gap-2 items-start">
+    <div class="min-w-0">
+      <h2 class="font-semibold text-navy">{{ s.agency }} {% if s.is_sample %}<span class="text-xs bg-slate-200 rounded px-1">sample</span>{% endif %}</h2>
+      <p class="text-sm">{{ s.solicitation_number }} · {{ s.title }}</p>
+      <p class="text-xs text-slate-500">{{ s.level }} · NAICS {{ s.naics or "-" }} · NIGP {{ s.nigp or "-" }} · Due <b class="{% if s.due_date and s.due_date < today %}text-red-700{% endif %}">{{ s.due_date or "-" }}</b> · Est. {{ s.estimated_value|money if s.estimated_value is not none else "-" }}</p>
+      <p class="text-xs mt-1"><span class="rounded bg-slate-100 px-1">{{ v.purchase_category }}</span></p>
+    </div>
+    <select class="input ml-auto w-32" name="stage" hx-post="/bids/{{ s.id }}/update" hx-target="#bid-{{ s.id }}" hx-swap="outerHTML" aria-label="Stage">
+      {% for st in stages %}<option {% if st == s.stage %}selected{% endif %}>{{ st }}</option>{% endfor %}
+    </select>
+  </div>
+  <p class="mt-2 text-sm font-semibold {% if v.hhs_conflict %}text-red-700{% elif v.recommendation.startswith('Go') %}text-green-700{% else %}text-amber-700{% endif %}">{{ v.recommendation }} ({{ v.go_score }})</p>
+  <ul class="mt-2 grid gap-1 text-sm">
+    {% for q, ok in s.checklist.items() %}
+    <li><label class="flex gap-2 items-start cursor-pointer">
+      <input type="checkbox" {% if ok %}checked{% endif %} hx-post="/bids/{{ s.id }}/update" hx-vals='{"question": {{ q|tojson }}}' hx-target="#bid-{{ s.id }}" hx-swap="outerHTML" class="mt-1">
+      <span>{{ q }}</span></label></li>
+    {% endfor %}
+  </ul>
+  {% if s.notes %}<p class="text-xs text-slate-600 mt-2">{{ s.notes }}</p>{% endif %}
+  <div class="mt-2 flex gap-3 text-sm">
+    {% if s.url %}<a class="underline text-navy" href="{{ s.url }}" target="_blank" rel="noopener">Open solicitation</a>{% endif %}
+    <form method="post" action="/bids/{{ s.id }}/delete"><button class="underline text-red-700" type="submit">Delete</button></form>
+  </div>
+</article>

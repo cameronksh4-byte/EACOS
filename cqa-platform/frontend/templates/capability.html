@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Capability & Site{% endblock %}
+{% block content %}
+<div class="flex flex-wrap gap-3 items-end mb-4">
+  <div><h1 class="text-2xl font-bold text-navy">Capability statement & website</h1>
+  <p class="text-sm text-slate-500">Certifications come from the launch tracker: only tasks marked Active are listed as held. Everything else shows as "In progress".</p></div>
+  <div class="ml-auto flex gap-2">
+    <a class="btn" href="/api/capability-statement.pdf" target="_blank">Download PDF</a>
+    <form method="post" action="/capability/site"><button class="btn-primary" type="submit">Generate static site</button></form>
+  </div>
+</div>
+{% if saved %}<div class="mb-4 rounded border border-green-400 bg-green-50 p-3 text-sm text-green-900">{{ saved }}</div>{% endif %}
+
+<div class="grid gap-6 xl:grid-cols-2">
+<form method="post" action="/capability/save" class="grid gap-3 bg-white border border-slate-200 rounded-lg p-4">
+  {% for key, label in [("company_name", "Company name"), ("tagline", "Tagline"), ("city", "City"), ("service_area", "Service area"),
+        ("poc_name", "Point of contact"), ("poc_title", "Title"), ("phone", "Phone"), ("email", "Email"), ("website", "Website"),
+        ("uei", "UEI"), ("cage", "CAGE")] %}
+  <label class="label">{{ label }}<input class="input" name="{{ key }}" value="{{ p.get(key, '') }}"></label>
+  {% endfor %}
+  <label class="label">Company overview<textarea class="input" name="overview" rows="3">{{ p.overview }}</textarea></label>
+  {% for key in list_fields %}
+  <label class="label">{{ key|replace('_', ' ')|capitalize }} (one per line)<textarea class="input text-xs" name="{{ key }}" rows="5">{{ p.get(key, [])|join('\n') }}</textarea></label>
+  {% endfor %}
+  <div><button class="btn-primary" type="submit">Save</button></div>
+</form>
+<section class="bg-white border border-slate-200 rounded-lg p-2 overflow-x-auto">
+  <p class="text-xs text-slate-500 px-2 pb-2">Preview (the PDF uses the same layout on one letter page)</p>
+  <iframe title="Capability statement preview" class="w-full h-[1100px] border-0" srcdoc="{{ preview }}"></iframe>
+</section>
+</div>
+{% endblock %}

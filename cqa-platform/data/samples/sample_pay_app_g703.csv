@@ -1,0 +1,11 @@
+item_no,description,scheduled_value,work_completed_previous,work_completed_this_period,materials_presently_stored,retainage_pct
+1,Mobilization and general conditions,42000,21000,6300,0,10
+2,Steel piles and foundations,118000,94400,23600,0,10
+3,Carport structural steel and racking,186500,74600,55950,0,10
+4,PV modules (furnish and install),214000,64200,107000,0,10
+5,String inverters (furnish and install),68500,0,13700,41100,10
+6,DC wiring and combiners,57200,11440,17160,0,10
+7,AC wiring and switchgear,49800,0,9960,0,10
+8,Utility interconnection and metering,23500,0,0,0,10
+9,Commissioning and performance testing,15400,0,0,0,10
+10,Closeout documents and O&M manuals,9100,0,0,0,10

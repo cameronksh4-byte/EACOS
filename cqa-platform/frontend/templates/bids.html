@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Bids{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end gap-3 mb-4">
+  <div>
+    <h1 class="text-2xl font-bold text-navy">Government solicitation pipeline</h1>
+    <p class="text-sm text-slate-500">Federal micro-purchase threshold: {{ settings.federal_micro_purchase_threshold|money }} (FAR 2.101 since Oct 1, 2025) · Texas local informal limit: under {{ settings.texas_local_informal_threshold|money }}. Both are set in .env.</p>
+  </div>
+  <a href="/api/solicitations.csv" class="btn ml-auto">Export CSV</a>
+</div>
+
+<details class="mb-6 bg-white border border-slate-200 rounded-lg p-4">
+  <summary class="font-semibold text-navy cursor-pointer">Add a solicitation</summary>
+  <form method="post" action="/bids/new" class="grid sm:grid-cols-3 gap-3 mt-3">
+    <label class="label sm:col-span-2">Agency<input class="input" name="agency" required></label>
+    <label class="label">Solicitation #<input class="input" name="solicitation_number"></label>
+    <label class="label sm:col-span-3">Title<input class="input" name="title"></label>
+    <label class="label">Level<select class="input" name="level"><option>Texas Local</option><option>Texas State</option><option>Federal</option></select></label>
+    <label class="label">NAICS<input class="input" name="naics" placeholder="541350"></label>
+    <label class="label">NIGP<input class="input" name="nigp" placeholder="918-31"></label>
+    <label class="label">Due date<input class="input" type="date" name="due_date"></label>
+    <label class="label">Estimated value ($)<input class="input" name="estimated_value" inputmode="decimal"></label>
+    <label class="label">Link<input class="input" name="url"></label>
+    <label class="label sm:col-span-3">Notes<textarea class="input" name="notes" rows="2"></textarea></label>
+    <div><button class="btn-primary" type="submit">Add</button></div>
+  </form>
+</details>
+
+<div class="grid gap-4 lg:grid-cols-2">
+{% for s, v in rows %}{% include "partials/bid_card.html" %}{% endfor %}
+</div>
+{% endblock %}

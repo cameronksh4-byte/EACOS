@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Daily QC Reports{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold text-navy mb-1">Daily QC & deficiency reports</h1>
+<p class="text-sm text-slate-500 mb-4">Paste field notes or a voice transcript. The draft is organized by Three-Phase Control with suggested NEC / IBC / OSHA citations. Every draft must be reviewed and finalized by a named person before it is client-ready.</p>
+
+<div class="grid gap-6 lg:grid-cols-3">
+<form method="post" action="/qa/new" class="lg:col-span-2 grid gap-3 bg-white border border-slate-200 rounded-lg p-4">
+  <div class="grid sm:grid-cols-2 gap-3">
+    <label class="label">Project name<input class="input" name="project_name" required value="SAMPLE - 500 kW Solar Carport, Pharr TX"></label>
+    <label class="label">Project number<input class="input" name="project_number" value="SAMPLE-24-017"></label>
+    <label class="label">Contract number<input class="input" name="contract_number"></label>
+    <label class="label">Location<input class="input" name="location" value="Pharr, TX"></label>
+    <label class="label">Report date<input class="input" type="date" name="report_date" required value="{{ today }}"></label>
+    <label class="label">QC inspector<input class="input" name="inspector"></label>
+  </div>
+  <label class="label">Field notes / transcript<textarea class="input font-mono text-xs" name="notes" rows="14" required>{{ sample }}</textarea></label>
+  <label class="label">Photo filenames (one per line or comma-separated)<textarea class="input font-mono text-xs" name="photos" rows="3">IMG_0412_missing_rapid_shutdown_label.jpg
+IMG_0415_conductors_resting_on_roof.jpg
+IMG_0419_guardrail_gap_row3.jpg
+IMG_0423_grounding_lug.jpg</textarea></label>
+  <label class="label">Extraction<select class="input" name="provider">
+    <option value="auto">Automatic ({{ provider }})</option><option value="anthropic">Claude (Anthropic)</option>
+    <option value="openai">OpenAI-compatible endpoint</option><option value="mock">Offline rule-based</option></select></label>
+  <div><button class="btn-primary" type="submit">Generate draft report</button></div>
+</form>
+
+<section class="bg-white border border-slate-200 rounded-lg p-4">
+  <h2 class="font-semibold text-navy mb-2">Reports</h2>
+  {% if reports %}<ul class="text-sm divide-y divide-slate-100">
+    {% for r in reports %}<li class="py-2"><a class="underline" href="/qa/{{ r.id }}">{{ r.project_name }}</a><div class="text-xs text-slate-500">{{ r.report_date }} · {{ r.source }} · <span class="{% if r.status == 'Final' %}text-green-700{% else %}text-amber-700{% endif %} font-semibold">{{ r.status }}</span></div></li>{% endfor %}
+  </ul>{% else %}<p class="text-sm text-slate-500">No reports yet.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Reconciliation {{ run.id }}{% endblock %}
+{% block content %}
+{% set s = res.summary %}
+<div class="flex flex-wrap gap-3 items-end mb-4">
+  <div><h1 class="text-2xl font-bold text-navy">{{ run.project_name }} · pay app {{ run.pay_app_number }}</h1>
+  <p class="text-sm text-slate-500">Front-loading threshold: {{ s.threshold_pct }} percentage points</p></div>
+  <div class="ml-auto flex gap-2"><a class="btn" href="/api/reconciliations/{{ run.id }}/pdf" target="_blank">PDF report</a><a class="btn" href="/api/reconciliations/{{ run.id }}/csv">CSV</a><a class="btn" href="/recon">New run</a></div>
+</div>
+
+<div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 mb-6">
+  {% for label, value in [("Contract sum", s.contract_sum|money), ("Billed to date", (s.billed_to_date|money) ~ " (" ~ (s.billed_pct|pct) ~ ")"),
+      ("Field-verified", (s.field_verified_value|money) ~ " (" ~ (s.field_verified_pct|pct) ~ ")"), ("Net variance", s.net_variance|money),
+      ("Front-loaded", s.front_loaded_amount|money), ("Suggested withholding", s.recommended_withholding|money)] %}
+  <div class="bg-white border border-slate-200 rounded-lg p-3"><div class="text-xs text-slate-500">{{ label }}</div><div class="font-semibold tabular-nums">{{ value }}</div></div>
+  {% endfor %}
+</div>
+<p class="text-xs text-slate-500 mb-4">Suggested withholding = billing beyond field-verified progress on front-loaded lines, plus stored materials not supported by invoices. It's a starting point for the reviewer, not a payment decision.</p>
+
+<section class="bg-white border border-slate-200 rounded-lg p-4 mb-6">
+  <h2 class="font-semibold text-navy mb-2">Findings · High {{ s.flag_counts.High }} · Medium {{ s.flag_counts.Medium }} · Info {{ s.flag_counts.Info }}</h2>
+  <ul class="text-sm grid gap-1">{% for f in res.flags %}<li><span class="inline-block w-16 font-semibold {% if f.severity == 'High' %}text-red-700{% elif f.severity == 'Medium' %}text-amber-700{% else %}text-slate-500{% endif %}">{{ f.severity }}</span> <span class="font-mono text-xs">{{ f.code }}</span> {{ f.message }}</li>{% endfor %}</ul>
+</section>
+
+<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+<table class="w-full text-sm tabular-nums">
+  <thead class="bg-slate-100 text-left"><tr><th class="p-2">Item</th><th class="p-2">Description</th><th class="p-2 text-right">Scheduled</th><th class="p-2 text-right">Billed</th>
+  <th class="p-2 text-right">Billed %</th><th class="p-2 text-right">Verified %</th><th class="p-2 text-right">Var. pts</th><th class="p-2 text-right">Var. $</th><th class="p-2 text-right">Stored</th><th class="p-2 text-right">Invoiced</th><th class="p-2">Flags</th></tr></thead>
+  <tbody>{% for l in res.lines %}
+  <tr class="border-t border-slate-100 {% if 'FRONT_LOADED' in l.flags or 'DUPLICATE_INVOICE' in l.flags or 'STORED_EXCEEDS_INVOICES' in l.flags %}bg-amber-50{% endif %}">
+    <td class="p-2">{{ l.item_no }}</td><td class="p-2">{{ l.description }}</td><td class="p-2 text-right">{{ l.scheduled_value|money }}</td><td class="p-2 text-right">{{ l.billed_to_date|money }}</td>
+    <td class="p-2 text-right">{{ l.billed_pct|pct }}</td><td class="p-2 text-right">{{ l.field_verified_pct|pct }}</td><td class="p-2 text-right">{{ '' if l.variance_pct_points is none else '%.1f'|format(l.variance_pct_points) }}</td>
+    <td class="p-2 text-right">{{ l.variance_amount|money }}</td><td class="p-2 text-right">{{ l.materials_stored|money }}</td><td class="p-2 text-right">{{ l.invoiced_amount|money }}</td>
+    <td class="p-2 text-xs">{{ l.flags|join(', ') }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}RGV CQA Toolkit{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<header class="bg-navy text-white">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+    <a href="/" class="font-bold text-lg tracking-tight">RGV CQA Toolkit</a>
+    <nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {% set nav = [("/", "Dashboard"), ("/launch", "Launch & Compliance"), ("/bids", "Bids"), ("/primes", "Prime CRM"),
+                    ("/qa", "Daily QC Reports"), ("/recon", "Pay-App Reconciliation"), ("/capability", "Capability & Site")] %}
+      {% for href, label in nav %}
+        <a href="{{ href }}" class="hover:text-sun {% if request.url.path == href or (href != '/' and request.url.path.startswith(href)) %}text-sun font-semibold{% endif %}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <span class="ml-auto text-xs text-slate-300">Data stays on this computer · <a class="underline" href="/docs">API docs</a></span>
+  </div>
+</header>
+<main class="max-w-7xl mx-auto px-4 py-6">
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

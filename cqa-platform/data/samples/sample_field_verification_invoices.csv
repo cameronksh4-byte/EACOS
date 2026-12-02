@@ -1,0 +1,15 @@
+item_no,field_verified_pct,vendor,invoice_number,invoice_date,invoice_amount,material_description
+1,62,,,,,
+2,100,Valley Steel Supply LLC,VSS-10442,2026-09-18,61200,Driven steel piles W6x15
+2,,Valley Steel Supply LLC,VSS-10467,2026-10-02,8800,Pile caps and hardware
+3,68,Gulf Coast Racking Inc,GCR-2291,2026-10-06,71500,Carport beams and purlins
+3,,Gulf Coast Racking Inc,GCR-2291,2026-10-06,71500,Carport beams and purlins
+4,55,SunSource Distribution,SS-88120,2026-10-14,98400,Bifacial modules lot 1
+4,,SunSource Distribution,SS-88157,2026-10-21,98400,Bifacial modules lot 2
+5,20,Delta Inverter Supply,DIS-5521,2026-11-01,27400,String inverters 2 of 6
+6,49,RGV Electrical Wholesale,INV-000873,2026-10-28,14250,PV wire and combiners
+6,,RGV Electrical Wholesale,873,2026-10-30,14250,PV wire and combiners
+7,15,RGV Electrical Wholesale,INV-000901,2026-11-08,11300,Switchgear deposit
+8,0,,,,,
+9,0,,,,,
+10,0,,,,,

@@ -1,0 +1,52 @@
+<html><head><meta charset="utf-8">
+<style>
+@page { size: letter landscape; margin: 0.5in;
+  @frame footer { -pdf-frame-content: footer; bottom: 0.25in; margin-left: 0.5in; margin-right: 0.5in; height: 0.3in; } }
+body { font-family: Helvetica; font-size: 8.5pt; color: #14213a; }
+h1 { font-size: 15pt; margin: 0; color: #14284b; }
+h2 { font-size: 11pt; margin: 10pt 0 4pt 0; color: #14284b; }
+table { width: 100%; }
+th { background: #14284b; color: #fff; padding: 3pt; text-align: left; font-size: 8pt; }
+td { border-bottom: 0.5px solid #c9d1de; padding: 2.5pt; font-size: 8pt; }
+.num { text-align: right; }
+.High { color: #9b1c1c; font-weight: bold; } .Medium { color: #8a5a00; font-weight: bold; } .Info { color: #3a4a63; }
+.flagged { background: #fdf2e9; }
+.kpi td { border: 1px solid #c9d1de; padding: 5pt; font-size: 9pt; }
+.small { font-size: 7.5pt; color: #4d5a70; }
+</style></head><body>
+<div id="footer" class="small">Pay application reconciliation · {{ run.project_name }} · Pay app {{ run.pay_app_number }} · Generated {{ generated }} · Page <pdf:pagenumber/></div>
+<h1>Pay Application vs. Field Verification Reconciliation</h1>
+<p>{{ run.project_name }} · Pay application {{ run.pay_app_number }} · Front-loading threshold: {{ res.summary.threshold_pct }} percentage points</p>
+
+<h2>Executive summary</h2>
+<table class="kpi"><tr>
+<td><b>Contract sum</b><br/>{{ res.summary.contract_sum|money }}</td>
+<td><b>Billed to date</b><br/>{{ res.summary.billed_to_date|money }} ({{ res.summary.billed_pct|pct }})</td>
+<td><b>Field-verified value</b><br/>{{ res.summary.field_verified_value|money }} ({{ res.summary.field_verified_pct|pct }})</td>
+<td><b>Net variance</b><br/>{{ res.summary.net_variance|money }}</td>
+<td><b>Front-loaded amount</b><br/>{{ res.summary.front_loaded_amount|money }}</td>
+<td><b>Recommended withholding</b><br/>{{ res.summary.recommended_withholding|money }}</td>
+<td><b>Flags</b><br/>High {{ res.summary.flag_counts.High }} · Medium {{ res.summary.flag_counts.Medium }} · Info {{ res.summary.flag_counts.Info }}</td>
+</tr></table>
+<p class="small">Recommended withholding = amounts billed beyond field-verified progress on front-loaded lines + stored materials not supported by invoices. It is a reviewer's starting point, not a payment decision.</p>
+
+<h2>Line items</h2>
+<table><tr><th>Item</th><th>Description</th><th class="num">Scheduled</th><th class="num">Billed</th><th class="num">Billed %</th>
+<th class="num">Verified %</th><th class="num">Var. pts</th><th class="num">Var. $</th><th class="num">Stored</th><th class="num">Invoiced</th><th>Flags</th></tr>
+{% for l in res.lines %}<tr class="{{ 'flagged' if l.flags else '' }}">
+<td>{{ l.item_no }}</td><td>{{ l.description }}</td><td class="num">{{ l.scheduled_value|money }}</td><td class="num">{{ l.billed_to_date|money }}</td>
+<td class="num">{{ l.billed_pct|pct }}</td><td class="num">{{ l.field_verified_pct|pct }}</td><td class="num">{{ '' if l.variance_pct_points is none else '%.2f'|format(l.variance_pct_points) }}</td>
+<td class="num">{{ l.variance_amount|money }}</td><td class="num">{{ l.materials_stored|money }}</td><td class="num">{{ l.invoiced_amount|money }}</td>
+<td>{{ l.flags|join(', ') }}</td></tr>{% endfor %}
+</table>
+
+<h2>Findings</h2>
+<table><tr><th>Severity</th><th>Code</th><th>Item</th><th>Finding</th></tr>
+{% for f in res.flags %}<tr><td class="{{ f.severity }}">{{ f.severity }}</td><td>{{ f.code }}</td><td>{{ f.item_no }}</td><td>{{ f.message }}</td></tr>{% endfor %}
+</table>
+
+{% if res.duplicate_groups %}<h2>Duplicate invoice review</h2>
+<table><tr><th>Type</th><th>Vendor</th><th>Invoice(s)</th><th>Count</th><th>Items</th><th class="num">Amount</th></tr>
+{% for g in res.duplicate_groups %}<tr><td>{{ g.type }}</td><td>{{ g.vendor }}</td><td>{{ g.invoice_number }}</td><td>{{ g.count }}</td><td>{{ g['items']|join(', ') }}</td><td class="num">{{ g.total_amount|money }}</td></tr>{% endfor %}
+</table>{% endif %}
+</body></html>

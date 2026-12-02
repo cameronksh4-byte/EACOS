@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Launch & Compliance{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end gap-3 mb-4">
+  <div>
+    <h1 class="text-2xl font-bold text-navy">Launch, compliance & certification tracker</h1>
+    <p class="text-sm text-slate-500">Known costs entered so far: {{ total_cost|money }}. Change a status and it saves immediately.</p>
+  </div>
+  <div class="ml-auto flex gap-2">
+    <a href="/launch/new" class="btn-primary">Add task</a>
+    <a href="/api/launch-tasks.csv" class="btn">Export CSV</a>
+  </div>
+</div>
+{% for cat, tasks in grouped.items() %}{% if tasks %}
+<section class="mb-6">
+  <h2 class="font-semibold text-navy mb-2">{{ cat }}</h2>
+  <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+  <table class="w-full text-sm">
+    <thead class="bg-slate-100 text-left"><tr>
+      <th class="p-2">Task</th><th class="p-2 w-36">Status</th><th class="p-2">Target</th><th class="p-2">Cost</th>
+      <th class="p-2">Renews / expires</th><th class="p-2">Portal</th><th class="p-2"></th></tr></thead>
+    <tbody>
+    {% for t in tasks %}{% include "partials/task_row.html" %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}{% endfor %}
+{% endblock %}

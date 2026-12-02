@@ -1,0 +1,17 @@
+<form method="post" action="/primes/save" class="grid sm:grid-cols-3 gap-3 mt-3">
+  <input type="hidden" name="prime_id" value="{{ p.id if p else '' }}">
+  <label class="label sm:col-span-2">Company<input class="input" name="company" required value="{{ p.company if p else '' }}"></label>
+  <label class="label">Type<select class="input" name="company_type">{% for t in types %}<option {% if p and p.company_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label class="label">City<input class="input" name="city" value="{{ p.city if p else '' }}"></label>
+  <label class="label sm:col-span-2">Target project<input class="input" name="target_project" value="{{ p.target_project if p else '' }}"></label>
+  <label class="label">Contact name<input class="input" name="contact_name" value="{{ p.contact_name if p else '' }}"></label>
+  <label class="label">Role (pre-con / PM)<input class="input" name="contact_role" value="{{ p.contact_role if p else '' }}"></label>
+  <label class="label">Email<input class="input" type="email" name="email" value="{{ p.email if p else '' }}"></label>
+  <label class="label">Phone<input class="input" name="phone" value="{{ p.phone if p else '' }}"></label>
+  <label class="label">LinkedIn URL<input class="input" name="linkedin" value="{{ p.linkedin if p else '' }}"></label>
+  <label class="label">Stage<select class="input" name="stage">{% for s in stages %}<option {% if p and p.stage == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label class="label">Follow-up date<input class="input" type="date" name="follow_up_date" value="{{ p.follow_up_date or '' if p else '' }}"></label>
+  <label class="label flex items-center gap-2 mt-6"><input type="checkbox" name="sample_report_sent" value="1" {% if p and p.sample_report_sent %}checked{% endif %}> Sample report sent</label>
+  <label class="label sm:col-span-3">Notes<textarea class="input" name="notes" rows="2">{{ p.notes if p else '' }}</textarea></label>
+  <div class="flex gap-2"><button class="btn-primary" type="submit">Save</button>{% if p %}<a class="btn" href="/primes">Cancel</a>{% endif %}</div>
+</form>

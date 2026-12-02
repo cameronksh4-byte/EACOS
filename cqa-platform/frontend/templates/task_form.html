@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-2xl font-bold text-navy mb-4">{{ "Edit task" if t else "New task" }}</h1>
+<form method="post" action="/launch/save" class="grid gap-3 max-w-2xl bg-white border border-slate-200 rounded-lg p-4">
+  <input type="hidden" name="task_id" value="{{ t.id if t else '' }}">
+  <label class="label">Category<select class="input" name="category">{% for c in categories %}<option {% if t and t.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label class="label">Title<input class="input" name="title" required value="{{ t.title if t else '' }}"></label>
+  <label class="label">Description<textarea class="input" name="description" rows="3">{{ t.description if t else '' }}</textarea></label>
+  <div class="grid sm:grid-cols-3 gap-3">
+    <label class="label">Status<select class="input" name="status">{% for s in statuses %}<option {% if t and t.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="label">Target date<input class="input" type="date" name="target_date" value="{{ t.target_date or '' if t else '' }}"></label>
+    <label class="label">Cost ($)<input class="input" name="cost" inputmode="decimal" value="{{ t.cost if t and t.cost is not none else '' }}"></label>
+    <label class="label">Renewal date<input class="input" type="date" name="renewal_date" value="{{ t.renewal_date or '' if t else '' }}"></label>
+    <label class="label">Expiration date<input class="input" type="date" name="expiration_date" value="{{ t.expiration_date or '' if t else '' }}"></label>
+  </div>
+  <label class="label">Portal URL<input class="input" name="portal_url" value="{{ t.portal_url if t else '' }}"></label>
+  <label class="label">Notes<textarea class="input" name="notes" rows="3">{{ t.notes if t else '' }}</textarea></label>
+  <div class="flex gap-2"><button class="btn-primary" type="submit">Save</button><a class="btn" href="/launch">Cancel</a></div>
+</form>
+{% endblock %}

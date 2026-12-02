@@ -1,0 +1,40 @@
+<html><head><meta charset="utf-8"><title>{{ p.company_name }} Capability Statement</title>
+<style>
+@page { size: letter; margin: 0.45in; }
+body { font-family: Helvetica; font-size: 9pt; color: #14213a; margin: 0; }
+.band { background: #14284b; color: #ffffff; padding: 10pt 12pt; }
+.band h1 { font-size: 19pt; margin: 0; color: #ffffff; }
+.band p { margin: 2pt 0 0 0; font-size: 10pt; color: #f2c14e; }
+h2 { font-size: 10.5pt; color: #14284b; margin: 9pt 0 3pt 0; border-bottom: 1.5px solid #e9a320; padding-bottom: 1pt; text-transform: uppercase; }
+ul { margin: 0 0 0 12pt; padding: 0; }
+li { margin: 0 0 2pt 0; }
+td { vertical-align: top; }
+.side { background: #f1f4f9; padding: 6pt 8pt; }
+.codes td { font-size: 8.5pt; padding: 0 4pt 1pt 0; }
+.small { font-size: 7.5pt; color: #4d5a70; }
+{% if not for_pdf %}body { max-width: 8.5in; margin: 0 auto; }{% endif %}
+</style></head><body>
+<div class="band"><h1>{{ p.company_name }}</h1><p>{{ p.tagline }}</p></div>
+<table width="100%" cellspacing="0" cellpadding="0"><tr>
+<td width="64%" style="padding-right:10pt">
+<h2>Company overview</h2><p>{{ p.overview }}</p>
+<h2>Core competencies</h2><ul>{% for c in p.core_competencies %}<li>{{ c }}</li>{% endfor %}</ul>
+<h2>Differentiators</h2><ul>{% for d in p.differentiators %}<li>{{ d }}</li>{% endfor %}</ul>
+<h2>Relevant experience</h2><ul>{% for e in p.past_performance %}<li>{{ e }}</li>{% endfor %}</ul>
+</td>
+<td width="36%" class="side">
+<h2>Company data</h2>
+<table class="codes"><tr><td><b>UEI</b></td><td>{{ p.uei }}</td></tr><tr><td><b>CAGE</b></td><td>{{ p.cage }}</td></tr>
+<tr><td><b>Location</b></td><td>{{ p.city }}</td></tr></table>
+<p><b>Service area:</b> {{ p.service_area }}</p>
+<h2>NAICS</h2><table class="codes">{% for n in p.naics %}<tr><td>{{ n }}</td></tr>{% endfor %}</table>
+<h2>NIGP</h2><p>{{ p.nigp|join(', ') }}</p>
+<h2>Certifications</h2>
+<ul><li>Veteran-owned business (Texas Veterans Commission verification)</li>{% for h in held %}<li>{{ h }}</li>{% endfor %}</ul>
+{% if pending %}<p class="small"><b>In progress:</b> {{ pending|join('; ') }}</p>{% endif %}
+<h2>Point of contact</h2>
+<p>{{ p.poc_name or '[Name]' }}{% if p.poc_title %}, {{ p.poc_title }}{% endif %}<br/>
+{{ p.phone or '[Phone]' }}<br/>{{ p.email or '[Email]' }}<br/>{{ p.website or '[Website]' }}</p>
+</td></tr></table>
+<p class="small">Capability statement, {{ today }}.</p>
+</body></html>

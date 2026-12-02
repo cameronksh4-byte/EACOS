@@ -1,0 +1,6 @@
+<div class="bg-white border border-sun rounded-lg p-4">
+  <h2 class="font-semibold text-navy mb-1">{{ tpl.channel }} to {{ p.company }}</h2>
+  <p class="text-xs text-slate-500 mb-2">Words in [brackets] are missing. Fill them on the company or Capability page, or edit here before copying. Nothing is sent from this app.</p>
+  {% if subject %}<label class="label">Subject<input class="input" value="{{ subject }}" readonly onclick="this.select()"></label>{% endif %}
+  <label class="label">Message<textarea class="input font-mono text-xs" rows="12" onclick="this.select()">{{ body }}</textarea></label>
+</div>

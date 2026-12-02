@@ -1,0 +1,60 @@
+<html><head><meta charset="utf-8">
+<style>
+@page { size: letter; margin: 0.6in 0.6in 0.8in 0.6in;
+  @frame footer { -pdf-frame-content: footer; bottom: 0.3in; margin-left: 0.6in; margin-right: 0.6in; height: 0.4in; } }
+body { font-family: Helvetica; font-size: 9.5pt; color: #14213a; }
+h1 { font-size: 16pt; margin: 0 0 2pt 0; color: #14284b; }
+h2 { font-size: 11.5pt; margin: 12pt 0 4pt 0; color: #14284b; border-bottom: 1px solid #c9d1de; padding-bottom: 2pt; }
+table { width: 100%; }
+th { background: #14284b; color: #fff; text-align: left; padding: 3pt; font-size: 8.5pt; }
+td { border-bottom: 0.5px solid #c9d1de; padding: 3pt; vertical-align: top; font-size: 8.5pt; }
+.meta td { border: none; padding: 1pt 4pt 1pt 0; font-size: 9pt; }
+.draft { background: #fde8e8; color: #9b1c1c; border: 1px solid #9b1c1c; padding: 5pt; font-weight: bold; text-align: center; }
+.final { background: #e6f4ea; color: #1e5631; border: 1px solid #1e5631; padding: 5pt; text-align: center; }
+.Critical { color: #9b1c1c; font-weight: bold; } .Major { color: #8a5a00; font-weight: bold; } .Minor { color: #3a4a63; }
+.small { font-size: 8pt; color: #4d5a70; }
+</style></head><body>
+<div id="footer" class="small">{{ r.project_name }} · Daily QC &amp; Deficiency Report · {{ r.report_date }} ·
+{% if final %}Final, reviewed by {{ rec.reviewer_name }}{% else %}DRAFT: NOT CLIENT-READY{% endif %} · Page <pdf:pagenumber/></div>
+
+{% if final %}<div class="final">FINAL / CLIENT-READY · Reviewed and approved by {{ rec.reviewer_name }} on {{ rec.reviewed_at.strftime('%Y-%m-%d %H:%M') if rec.reviewed_at else '' }}</div>
+{% else %}<div class="draft">DRAFT: NOT CLIENT-READY. Pending human review.</div>{% endif %}
+
+<h1>Daily Quality Control &amp; Deficiency Report</h1>
+<table class="meta">
+<tr><td><b>Project:</b> {{ r.project_name }}</td><td><b>Project No.:</b> {{ r.project_number }}</td></tr>
+<tr><td><b>Contract No.:</b> {{ r.contract_number }}</td><td><b>Location:</b> {{ r.location }}</td></tr>
+<tr><td><b>Report date:</b> {{ r.report_date }}</td><td><b>QC inspector:</b> {{ r.inspector }}</td></tr>
+<tr><td colspan="2"><b>Weather:</b> {{ r.weather }}</td></tr>
+</table>
+
+<h2>Summary</h2><p>{{ r.summary }}</p>
+
+{% if r.work_performed %}<h2>Work performed</h2><ul>{% for w in r.work_performed %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+
+<h2>Three-Phase Control inspections</h2>
+{% if r.inspections %}<table><tr><th>Phase</th><th>Feature of work</th><th>Findings</th><th>Result</th></tr>
+{% for i in r.inspections %}<tr><td>{{ i.phase }}</td><td>{{ i.feature_of_work }}</td><td>{{ i.findings }}</td><td>{{ i.result }}</td></tr>{% endfor %}
+</table>{% else %}<p>No inspections recorded.</p>{% endif %}
+
+<h2>Deficiencies</h2>
+{% if r.deficiencies %}<table>
+<tr><th>ID</th><th>Severity</th><th>Description / location</th><th>Citation</th><th>Corrective action</th><th>Owner</th><th>Close by</th><th>Photos</th></tr>
+{% for d in r.deficiencies %}<tr>
+<td>{{ d.id }}</td><td class="{{ d.severity }}">{{ d.severity }}</td>
+<td>{{ d.description }}<br/><span class="small">Location: {{ d.location }}</span></td>
+<td>{% for c in d.citations %}{{ c.code }} {{ c.section }}<br/>{% endfor %}</td>
+<td>{{ d.corrective_action }}</td><td>{{ d.owner }}</td><td>{{ d.target_closeout_date }}</td>
+<td>{{ d.photo_refs|join(', ') }}</td></tr>{% endfor %}
+</table>{% else %}<p>No deficiencies recorded.</p>{% endif %}
+
+{% if r.safety_observations %}<h2>Safety observations</h2><ul>{% for s in r.safety_observations %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+
+{% if r.photos %}<h2>Photo log</h2><table><tr><th>File</th><th>Linked deficiencies</th></tr>
+{% for p in r.photos %}<tr><td>{{ p.filename }}</td><td>{{ p.linked_to|join(', ') or '-' }}</td></tr>{% endfor %}</table>{% endif %}
+
+{% if not final and r.review_flags %}<h2>Review flags (resolve before release)</h2><ul>{% for f in r.review_flags %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+
+{% if final and rec.review_notes %}<h2>Reviewer notes</h2><p>{{ rec.review_notes }}</p>{% endif %}
+<p class="small">Code citations refer to the editions adopted by the authority having jurisdiction. Generated {{ generated }} ({{ r.generated_by }}).</p>
+</body></html>

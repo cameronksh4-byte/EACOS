@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}QC report {{ rec.id }}{% endblock %}
+{% block content %}
+{% set final = rec.status == "Final" %}
+<div class="flex flex-wrap gap-3 items-end mb-3">
+  <div>
+    <h1 class="text-2xl font-bold text-navy">{{ r.project_name }}</h1>
+    <p class="text-sm text-slate-500">{{ r.report_date }} · {{ r.location }} · Inspector: {{ r.inspector or "-" }} · Source: {{ rec.source }}</p>
+  </div>
+  <div class="ml-auto flex gap-2">
+    <a class="btn" href="/api/qc-reports/{{ rec.id }}/pdf" target="_blank">{{ "PDF" if final else "Draft PDF" }}</a>
+    <a class="btn" href="/qa">All reports</a>
+  </div>
+</div>
+
+{% if error %}<div class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">{{ error }}</div>{% endif %}
+{% if final %}
+<div class="mb-4 rounded border border-green-400 bg-green-50 p-3 text-sm text-green-900">
+  Final / client-ready. Reviewed by <b>{{ rec.reviewer_name }}</b> on {{ rec.reviewed_at.strftime('%Y-%m-%d %H:%M') if rec.reviewed_at else '' }}.
+  <form method="post" action="/qa/{{ rec.id }}/reopen" class="inline"><button class="underline ml-2" type="submit">Reopen to edit</button></form>
+</div>
+{% else %}
+<div class="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900"><b>Draft: not client-ready.</b> Review every deficiency below, fix anything wrong, then finalize at the bottom of the page.</div>
+{% endif %}
+
+<section class="bg-white border border-slate-200 rounded-lg p-4 mb-4">
+  <p class="text-sm"><b>Weather:</b> {{ r.weather }}</p>
+  <p class="text-sm mt-1"><b>Summary:</b> {{ r.summary }}</p>
+  {% if r.work_performed %}<h2 class="font-semibold text-navy mt-3">Work performed</h2><ul class="list-disc ml-5 text-sm">{% for w in r.work_performed %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+<section class="bg-white border border-slate-200 rounded-lg p-4 mb-4 overflow-x-auto">
+  <h2 class="font-semibold text-navy mb-2">Three-Phase Control inspections</h2>
+  <table class="w-full text-sm"><thead class="bg-slate-100 text-left"><tr><th class="p-2">Phase</th><th class="p-2">Feature of work</th><th class="p-2">Findings</th><th class="p-2">Result</th></tr></thead>
+  <tbody>{% for i in r.inspections %}<tr class="border-t border-slate-100"><td class="p-2 whitespace-nowrap">{{ i.phase }}</td><td class="p-2">{{ i.feature_of_work }}</td><td class="p-2">{{ i.findings }}</td><td class="p-2">{{ i.result }}</td></tr>{% endfor %}</tbody></table>
+</section>
+
+<section class="mb-4">
+  <h2 class="font-semibold text-navy mb-2">Deficiencies ({{ r.deficiencies|length }})</h2>
+  {% for d in r.deficiencies %}
+  <form id="{{ d.id }}" method="post" action="/qa/{{ rec.id }}/deficiency/{{ d.id }}" class="bg-white border border-slate-200 rounded-lg p-4 mb-3 grid gap-2 {% if d.severity == 'Critical' %}border-l-4 border-l-red-600{% elif d.severity == 'Major' %}border-l-4 border-l-amber-500{% endif %}">
+    <div class="flex gap-3 items-center"><b class="text-navy">{{ d.id }}</b><span class="text-xs text-slate-500">Photos: {{ d.photo_refs|join(', ') or 'none' }}</span></div>
+    <label class="label">Description<textarea class="input" name="description" rows="2" {% if final %}disabled{% endif %}>{{ d.description }}</textarea></label>
+    <div class="grid sm:grid-cols-4 gap-2">
+      <label class="label">Severity<select class="input" name="severity" {% if final %}disabled{% endif %}>{% for s in ["Critical", "Major", "Minor"] %}<option {% if s == d.severity %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="label">Location<input class="input" name="location" value="{{ d.location }}" {% if final %}disabled{% endif %}></label>
+      <label class="label">Owner<input class="input" name="owner" value="{{ d.owner }}" {% if final %}disabled{% endif %}></label>
+      <label class="label">Close by<input class="input" type="date" name="target_closeout_date" value="{{ d.target_closeout_date }}" {% if final %}disabled{% endif %}></label>
+    </div>
+    <label class="label">Corrective action<textarea class="input" name="corrective_action" rows="2" {% if final %}disabled{% endif %}>{{ d.corrective_action }}</textarea></label>
+    <label class="label">Citations (one per line, e.g. "NEC 690.12", "OSHA 1926.501(b)(1)")<textarea class="input font-mono text-xs" name="citations" rows="2" {% if final %}disabled{% endif %}>{% for c in d.citations %}{{ c.code }} {{ c.section }}
+{% endfor %}</textarea></label>
+    {% for c in d.citations %}<p class="text-xs text-slate-500">{{ c.code }} {{ c.section }}: {{ c.note }}</p>{% endfor %}
+    {% if not final %}<div><button class="btn" type="submit">Save changes to {{ d.id }}</button></div>{% endif %}
+  </form>
+  {% else %}<p class="text-sm text-slate-500">No deficiencies.</p>{% endfor %}
+</section>
+
+{% if r.safety_observations %}<section class="bg-white border border-slate-200 rounded-lg p-4 mb-4"><h2 class="font-semibold text-navy">Safety observations</h2><ul class="list-disc ml-5 text-sm">{% for s in r.safety_observations %}<li>{{ s }}</li>{% endfor %}</ul></section>{% endif %}
+
+{% if not final %}
+<form method="post" action="/qa/{{ rec.id }}/finalize" class="bg-white border-2 border-navy rounded-lg p-4 grid gap-3">
+  <h2 class="font-semibold text-navy">Human review and finalization</h2>
+  <p class="text-sm">Tick each flag once you have resolved it. The report cannot be finalized until every flag is acknowledged.</p>
+  {% for f in r.review_flags %}
+  <label class="flex gap-2 text-sm items-start"><input type="checkbox" name="flag_{{ loop.index0 }}" class="mt-1"><span>{{ f }}</span></label>
+  {% endfor %}
+  <label class="label">Reviewer name<input class="input max-w-sm" name="reviewer_name" required></label>
+  <label class="label">Review notes (printed on the final report)<textarea class="input" name="review_notes" rows="2"></textarea></label>
+  <label class="flex gap-2 text-sm items-start font-semibold"><input type="checkbox" name="attest" value="1" class="mt-1"><span>I personally verified every finding, severity, owner, date and code citation in this report.</span></label>
+  <div><button class="btn-primary" type="submit">Mark Final / Client-Ready</button></div>
+</form>
+{% endif %}
+{% endblock %}

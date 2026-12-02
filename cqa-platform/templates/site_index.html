@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ p.company_name }} | {{ p.tagline }}</title>
+<meta name="description" content="{{ p.overview }}">
+<style>
+:root{--navy:#14284b;--gold:#e9a320;--ink:#14213a;--muted:#4d5a70;--bg:#f6f7f9;--card:#fff;--line:#d9dee7}
+*{box-sizing:border-box}body{margin:0;font:400 17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:960px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+header{background:var(--navy);color:#fff;padding:40px 0 32px}
+header h1{margin:0;font-size:clamp(28px,5vw,42px);line-height:1.1}
+header p{margin:8px 0 0;color:#f2c14e;font-weight:600}
+.lede{color:#dfe6f2;max-width:62ch;margin-top:14px}
+.btn{display:inline-block;margin-top:18px;background:var(--gold);color:#1b1200;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none}
+section{padding:28px 0}h2{color:var(--navy);font-size:22px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card ul{margin:0;padding-left:20px}
+.codes{font-family:ui-monospace,Consolas,monospace;font-size:15px}
+footer{border-top:1px solid var(--line);padding:20px 0;color:var(--muted);font-size:14px}
+</style></head><body>
+<header><div class="wrap">
+<h1>{{ p.company_name }}</h1><p>{{ p.tagline }}</p>
+<p class="lede">{{ p.overview }}</p>
+<a class="btn" href="capability-statement.pdf">Download capability statement (PDF)</a>
+</div></header>
+<main class="wrap">
+<section><h2>Core competencies</h2><div class="card"><ul>{% for c in p.core_competencies %}<li>{{ c }}</li>{% endfor %}</ul></div></section>
+<section class="grid">
+<div class="card"><h2>Why us</h2><ul>{% for d in p.differentiators %}<li>{{ d }}</li>{% endfor %}</ul></div>
+<div class="card"><h2>Company data</h2>
+<p class="codes">UEI: {{ p.uei }}<br>CAGE: {{ p.cage }}</p>
+<p><b>NAICS:</b></p><ul class="codes">{% for n in p.naics %}<li>{{ n }}</li>{% endfor %}</ul>
+<p><b>NIGP:</b> <span class="codes">{{ p.nigp|join(', ') }}</span></p>
+<p><b>Certifications:</b> Veteran-owned (Texas Veterans Commission verification){% for h in held %}; {{ h }}{% endfor %}</p>
+</div></section>
+<section><h2>Service area</h2><p>{{ p.service_area }}. Based in {{ p.city }}.</p></section>
+<section><h2>Contact</h2><div class="card">
+<p>{{ p.poc_name or '[Name]' }}{% if p.poc_title %}, {{ p.poc_title }}{% endif %}<br>
+{{ p.phone or '[Phone]' }} · {{ p.email or '[Email]' }}</p></div></section>
+</main>
+<footer><div class="wrap">© {{ year }} {{ p.company_name }} · {{ p.city }}</div></footer>
+</body></html>
