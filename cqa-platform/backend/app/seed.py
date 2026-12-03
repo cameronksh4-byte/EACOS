@@ -48,16 +48,26 @@ LAUNCH_TASKS = [
      "NAICS 238210: performing electrical work in Texas requires a TDLR Electrical Contractor License (TECL). Only bid electrical "
      "scope through a licensed partner until the firm holds a TECL. 811210 fit for solar O&M is uncertain; review before listing.", 10),
     ("Procurement Registration", "SBA VetCert (VOSB / SDVOSB)",
-     "Apply through SBA VetCert. SDVOSB requires a VA service-connected disability rating. Free.", 0,
-     "https://veterans.certify.sba.gov/", "", 11),
+     "Federal veteran certification. Requires an active SAM.gov registration (UEI) first. The business must be small for its "
+     "primary NAICS code and at least 51% owned and controlled by the veteran; SDVOSB also requires a VA service-connected "
+     "disability rating. Documents: DD-214, VA rating letter (SDVOSB), certificate of formation, company agreement, EIN letter, "
+     "plus SBA's checklist for an LLC. Free. SBA aims to decide within 90 days; certification lasts 3 years. Rename this task to "
+     "'SBA VetCert SDVOSB' or 'SBA VetCert VOSB' so the capability statement shows the right label once Active. " + VERIFY, 0,
+     "https://veterans.certify.sba.gov/",
+     "Control rule (13 CFR 128.203): the veteran in the highest officer position generally must devote full time to the business "
+     "during its normal operating hours, and outside employment must not prevent control. A full-time job elsewhere (such as at "
+     "HHSC) can lead to denial. Decide when to apply with an APEX Accelerator counselor.", 11),
     ("Procurement Registration", "Texas Comptroller CMBL registration",
      "Centralized Master Bidders List for state solicitations. NIGP class-items: 918-31, 961-45, 910-52, 941-55 (confirm each "
      "description in the NIGP code list before selecting). Annual fee; HUB/VetHUB-certified vendors are typically exempt. " + VERIFY,
-     70, "https://comptroller.texas.gov/purchasing/vendor/cmbl/", "", 12),
-    ("Procurement Registration", "Texas VetHUB certification",
-     "Texas restructured the HUB program into VetHUB (veteran-owned) by emergency rule in December 2025. Confirm the final rule "
-     "and application steps. " + VERIFY, 0,
-     "https://web.tfc.texas.gov/vendors/office-of-business-opportunities/vethub-historically-underutilized-business-program", "", 13),
+     70, "https://comptroller.texas.gov/purchasing/vendor/cmbl/", "", 13),
+    ("Procurement Registration", "Texas VetHUB certification (Comptroller)",
+     "Texas state certification for businesses at least 51% owned, managed and operated by a service-disabled veteran with a "
+     "service-connected disability rating of 20% or more who is a Texas resident; principal place of business in Texas; for-profit "
+     "and within the size standard in 34 TAC 20.294. Rules adopted May 2026 (34 TAC 20.281-20.298). Apply online through the "
+     "Comptroller (no paper). Documents: DD-214, disability rating letter, business formation documents. Free; review up to 90 days; "
+     "certification lasts up to 4 years. Questions: VetHUBProgram@cpa.texas.gov. " + VERIFY, 0,
+     "https://www.comptroller.texas.gov/purchasing/vendor/hub/certification-process.php", "", 12),
     ("Procurement Registration", "TxDOT Pharr District (District 21) vendor outreach",
      "Register for TxDOT procurement notices and meet the Pharr District small-business/procurement contacts.", 0,
      "https://www.txdot.gov/", "", 14),

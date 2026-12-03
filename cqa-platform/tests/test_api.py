@@ -115,3 +115,15 @@ def test_csv_exports(client):
 def test_html_pages_render(client):
     for path in ("/", "/launch", "/launch/new", "/bids", "/primes", "/qa", "/recon", "/capability"):
         assert client.get(path).status_code == 200, path
+
+
+def test_vetcert_label_follows_task_title(client):
+    from backend.app.services.documents import credential_lists
+
+    class T:
+        def __init__(self, title, status):
+            self.title, self.status = title, status
+    held, _ = credential_lists([T("SBA VetCert SDVOSB", "Active"), T("Texas VetHUB certification (Comptroller)", "Active")])
+    assert "SBA VetCert SDVOSB" in held and "Texas VetHUB certified" in held
+    held, pending = credential_lists([T("SBA VetCert (VOSB / SDVOSB)", "Not Started")])
+    assert held == [] and pending == ["SBA VetCert"]

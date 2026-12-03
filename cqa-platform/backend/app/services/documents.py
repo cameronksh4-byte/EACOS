@@ -48,7 +48,7 @@ def credential_lists(tasks) -> tuple[list[str], list[str]]:
     statement never claims something that isn't Active."""
     held, pending = [], []
     names = {
-        "SBA VetCert": "SBA VetCert (VOSB)", "VetHUB": "Texas VetHUB", "CMBL": "Texas CMBL vendor",
+        "SBA VetCert": "SBA VetCert", "VetHUB": "Texas VetHUB certified", "CMBL": "Texas CMBL vendor",
         "SAM.gov": "SAM.gov registered", "OSHA 30": "OSHA 30-Hour Construction", "CQM-C": "USACE CQM-C",
         "NABCEP": "NABCEP PV Associate", "Onward to Opportunity": "PMP / CAPM / Lean Six Sigma (IVMF)",
         "General liability": "General liability 1M / 2M", "Professional liability": "Professional liability (E&O) 1M",
@@ -56,6 +56,9 @@ def credential_lists(tasks) -> tuple[list[str], list[str]]:
     for t in tasks:
         for key, label in names.items():
             if key in t.title:
+                if key == "SBA VetCert":  # label follows the task title: "SBA VetCert SDVOSB" or "SBA VetCert VOSB"
+                    label = ("SBA VetCert SDVOSB" if "SDVOSB" in t.title and "VOSB / SDVOSB" not in t.title
+                             else "SBA VetCert VOSB" if "VOSB" in t.title and "SDVOSB" not in t.title else "SBA VetCert")
                 (held if t.status == "Active" else pending).append(label)
     return held, pending
 
