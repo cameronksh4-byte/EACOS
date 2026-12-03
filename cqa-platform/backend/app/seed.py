@@ -121,7 +121,7 @@ TEMPLATES = [
 
 def _company_profile() -> dict:
     return {
-        "company_name": "Valley Solar Rescue LLC",
+        "company_name": "South Texas Field & Facility Assurance LLC",
         "tagline": "Construction Quality Assurance · Solar PV O&M · Project Controls",
         "city": "Pharr, Texas",
         "service_area": "Rio Grande Valley: Hidalgo, Cameron, Starr and Willacy counties",
@@ -130,8 +130,8 @@ def _company_profile() -> dict:
         "phone": "",
         "email": "",
         "website": "",
-        "uei": "[UEI pending]",
-        "cage": "[CAGE pending]",
+        "uei": "",
+        "cage": "",
         "naics": ["541350 Building Inspection Services", "541611 Administrative Management Consulting",
                   "561210 Facilities Support Services", "238210 Electrical Contractors (through licensed partner)",
                   "811210 Electronic and Precision Equipment Repair"],

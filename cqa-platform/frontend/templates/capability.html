@@ -3,7 +3,7 @@
 {% block content %}
 <div class="flex flex-wrap gap-3 items-end mb-4">
   <div><h1 class="text-2xl font-bold text-navy">Capability statement & website</h1>
-  <p class="text-sm text-slate-500">Certifications come from the launch tracker: only tasks marked Active are listed as held. Everything else shows as "In progress".</p></div>
+  <p class="text-sm text-slate-500">Certifications come from the launch tracker: only tasks marked Active are listed. Empty fields (UEI, CAGE, phone, email) are left off the PDF and site.</p></div>
   <div class="ml-auto flex gap-2">
     <a class="btn" href="/api/capability-statement.pdf" target="_blank">Download PDF</a>
     <form method="post" action="/capability/site"><button class="btn-primary" type="submit">Generate static site</button></form>
