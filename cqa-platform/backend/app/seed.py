@@ -131,37 +131,37 @@ TEMPLATES = [
 
 def _company_profile() -> dict:
     return {
-        "company_name": "South Texas Field & Facility Assurance LLC",
-        "tagline": "Construction Quality Assurance · Solar PV O&M · Project Controls",
+        "company_name": "Harrington Infrastructure & Facility Group, LLC",
+        "tagline": "Site & Facility Maintenance · Stormwater Compliance · Construction QA · Project Controls",
         "city": "Pharr, Texas",
         "service_area": "Rio Grande Valley: Hidalgo, Cameron, Starr and Willacy counties",
         "poc_name": "",
         "poc_title": "Owner",
         "phone": "",
         "email": "",
-        "website": "stxfieldassurance.com",
+        "website": "harringtonifg.com",
         "uei": "",
         "cage": "",
-        "naics": ["541350 Building Inspection Services", "541611 Administrative Management Consulting",
-                  "561210 Facilities Support Services", "238210 Electrical Contractors (through licensed partner)",
-                  "811210 Electronic and Precision Equipment Repair"],
+        "naics": ["561210 Facilities Support Services", "238910 Site Preparation Contractors",
+                  "541620 Environmental Consulting Services", "541350 Building Inspection Services",
+                  "541611 Administrative Management Consulting"],
         "nigp": ["918-31", "961-45", "910-52", "941-55"],
-        "overview": ("Veteran-owned construction quality assurance and project controls firm in Pharr, Texas. We give owners "
-                     "and prime contractors in the Rio Grande Valley independent QC documentation, deficiency tracking, "
-                     "pay-application reconciliation and solar PV operations support."),
+        "overview": ("Veteran-owned infrastructure and facility services firm in Pharr, Texas. We support government agencies "
+                     "and prime contractors in the Rio Grande Valley with site and right-of-way maintenance, stormwater "
+                     "compliance, independent construction quality assurance and project controls."),
         "core_competencies": [
-            "Contractor quality control documentation using the USACE Three-Phase Control system",
-            "Daily QC reports, photo logs, deficiency and punch-list tracking through closeout",
-            "Pay-application review: schedule of values vs. field-verified progress and material invoices",
-            "Solar PV installation QA walkdowns, production analysis and O&M documentation",
-            "Project controls: KPI dashboards, job cost tracking, schedule and procurement reporting",
+            "Right-of-way and site maintenance: litter removal, debris hauling, final construction cleanup",
+            "Erosion and sediment control: silt fence, rock berms, inlet protection and erosion logs, installed and maintained",
+            "Stormwater (SWPPP) inspections, BMP maintenance logs and reporting",
+            "Contractor quality control documentation using the USACE Three-Phase Control system, including solar PV installation QA",
+            "Pay-application review and project controls: job cost tracking, KPI dashboards, schedule reporting",
         ],
         "differentiators": [
             "U.S. Marine Corps veteran-owned",
             "9+ years in construction, solar installation and restoration operations, including solar installation foreman",
             "Certified Texas Contract Manager (CTCM)",
             "Excel and Tableau reporting; AI-assisted documentation with mandatory human review",
-            "Based in Pharr; same-day coverage across the Valley",
+            "Based in Pharr; same-day coverage across the Valley with no mobilization fees",
         ],
         "past_performance": [
             "Operations manager, residential exterior and restoration contractor (2022 to present): scheduling, billing, job costing, vendor reconciliation and weekly KPI reporting",
