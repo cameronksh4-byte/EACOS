@@ -132,7 +132,7 @@ TEMPLATES = [
 def _company_profile() -> dict:
     return {
         "company_name": "Harrington Infrastructure & Facility Group, LLC",
-        "tagline": "Site & Facility Maintenance · Stormwater Compliance · Construction QA · Project Controls",
+        "tagline": "Roofing · Spray Foam · Solar · Inspections · Purchasing · Site & Facility Maintenance",
         "city": "Pharr, Texas",
         "service_area": "Rio Grande Valley: Hidalgo, Cameron, Starr and Willacy counties",
         "poc_name": "",
@@ -142,19 +142,23 @@ def _company_profile() -> dict:
         "website": "harringtonifg.com",
         "uei": "",
         "cage": "",
-        "naics": ["561210 Facilities Support Services", "238910 Site Preparation Contractors",
-                  "541620 Environmental Consulting Services", "541350 Building Inspection Services",
-                  "541611 Administrative Management Consulting"],
+        "naics": ["238160 Roofing Contractors", "238310 Drywall and Insulation Contractors (spray foam)",
+                  "238210 Electrical Contractors (solar PV)", "236220 Commercial and Institutional Building Construction",
+                  "541350 Building Inspection Services", "423330 Roofing, Siding and Insulation Material Merchant Wholesalers",
+                  "561210 Facilities Support Services", "238910 Site Preparation Contractors",
+                  "541620 Environmental Consulting Services", "541611 Administrative Management Consulting"],
         "nigp": ["918-31", "961-45", "910-52", "941-55"],
-        "overview": ("Veteran-owned infrastructure and facility services firm in Pharr, Texas. We support government agencies "
-                     "and prime contractors in the Rio Grande Valley with site and right-of-way maintenance, stormwater "
-                     "compliance, independent construction quality assurance and project controls."),
+        "overview": ("Veteran-owned construction and facility services firm in Pharr, Texas. We support government agencies "
+                     "and prime contractors in the Rio Grande Valley with roofing, spray foam insulation and roof coatings, "
+                     "solar PV, building and construction inspections, purchasing and material supply, and site and facility maintenance."),
         "core_competencies": [
-            "Right-of-way and site maintenance: litter removal, debris hauling, final construction cleanup",
-            "Erosion and sediment control: silt fence, rock berms, inlet protection and erosion logs, installed and maintained",
-            "Stormwater (SWPPP) inspections, BMP maintenance logs and reporting",
-            "Contractor quality control documentation using the USACE Three-Phase Control system, including solar PV installation QA",
-            "Pay-application review and project controls: job cost tracking, KPI dashboards, schedule reporting",
+            "Roofing: repairs, re-roofs, metal and low-slope systems, roof coatings and leak response",
+            "Spray polyurethane foam (SPF): roofing, wall and attic insulation, and elastomeric coatings",
+            "Solar PV: installation, module and racking work, O&M and installation QA (electrical work by Texas-licensed electricians)",
+            "Inspections: roof condition surveys, building and facility inspections, USACE Three-Phase QC and SWPPP inspections",
+            "Purchasing and supply: material sourcing, competitive vendor quotes, purchase orders and delivery tracking",
+            "General construction and facility repair, site and right-of-way maintenance, erosion control",
+            "Project controls: pay-application review, job cost tracking, schedule and KPI reporting",
         ],
         "differentiators": [
             "U.S. Marine Corps veteran-owned",
