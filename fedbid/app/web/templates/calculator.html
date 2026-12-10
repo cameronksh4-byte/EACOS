@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Pricing calculator{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Bid pricing &amp; margin calculator</h1>
+  <form hx-post="/pricing/calc" hx-target="#calc-result" hx-trigger="input changed delay:300ms, submit">
+    {% include "partials/pricing_fields.html" %}
+    <button type="submit">Calculate</button>
+  </form>
+  <div id="calc-result"></div>
+</section>
+{% endblock %}

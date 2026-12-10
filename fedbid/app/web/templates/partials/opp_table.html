@@ -1,0 +1,22 @@
+<div id="opp-table" class="table-wrap">
+{% if rows %}
+<table>
+  <thead><tr><th>Score</th><th>Opportunity</th><th>Set-aside</th><th>Due</th><th>Est. value</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for o in rows %}
+  <tr>
+    <td class="num">{{ '%.0f'|format(o.relevance_score) }}</td>
+    <td><a href="/opportunities/{{ o.id }}">{{ o.title }}</a>{% if o.is_mock %} <span class="tag mock">sample</span>{% endif %}
+      <div class="muted small">{{ o.solicitation_number or o.notice_id }} · {{ o.notice_type }} · {{ o.pop_city }}{% if o.pop_state %}, {{ o.pop_state }}{% endif %}{% if o.category %} · {{ o.category }}{% endif %}</div></td>
+    <td>{% if o.set_aside_code %}<span class="tag sa-{{ o.set_aside_code|lower }}">{{ o.set_aside_code }}</span>{% else %}—{% endif %}</td>
+    <td class="small">{{ due(o.response_deadline) }}</td>
+    <td class="num">{{ o.estimated_value|money }}</td>
+    <td><span class="tag status-{{ o.status.value|lower }}">{{ o.status.value }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No opportunities match. Run a scan from the dashboard.</p>
+{% endif %}
+</div>

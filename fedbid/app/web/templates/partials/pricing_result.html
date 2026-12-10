@@ -1,0 +1,13 @@
+{% if error %}<p class="warn">{{ error }}</p>
+{% elif result %}
+<div class="calc-out">
+  <div><span>Unit price</span><b>{{ result.unit_price|money }}</b></div>
+  <div><span>Quote total</span><b>{{ result.price_total|money }}</b></div>
+  <div><span>Your cost</span><b>{{ result.cost_total|money }}</b></div>
+  <div><span>Net profit</span><b class="{{ 'neg' if result.net_profit < 0 else 'pos' }}">{{ result.net_profit|money }}</b></div>
+  <div><span>Margin</span><b>{{ '%.1f'|format(result.margin_pct) }}%</b></div>
+  <div><span>Break-even unit</span><b>{{ result.breakeven_unit_price|money }}</b></div>
+</div>
+<p class="small"><b>{{ result.acquisition_band }}</b>{% if result.card_fee %} · card fee {{ result.card_fee|money }}{% endif %}</p>
+{% for w in result.warnings %}<p class="flag warning small">{{ w }}</p>{% endfor %}
+{% endif %}

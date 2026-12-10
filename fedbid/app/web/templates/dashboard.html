@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<section class="grid stats">
+  {% for name, n in counts.items() %}
+  <a class="stat status-{{ name|lower }}" href="/opportunities?status={{ name }}"><b>{{ n }}</b><span>{{ name }}</span></a>
+  {% endfor %}
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>Run</h2>
+    <form hx-post="/actions/scan" hx-target="#scan-status" hx-swap="outerHTML" class="row">
+      <select name="mode" aria-label="Scan mode">
+        <option value="live" {% if quota.has_sam_key %}selected{% endif %} {% if not quota.has_sam_key %}disabled{% endif %}>Live SAM.gov</option>
+        <option value="mock" {% if not quota.has_sam_key %}selected{% endif %}>Mock SAM + live USAspending</option>
+        <option value="offline">Offline (all sample data)</option>
+      </select>
+      <input name="days" type="number" min="1" max="364" placeholder="days ({{ settings.sam_lookback_days }})" aria-label="Look-back days">
+      <button type="submit">Scan now</button>
+    </form>
+    <form method="post" action="/actions/brief" class="row"><button type="submit" class="secondary">Rebuild today's briefing</button></form>
+    {% include "partials/scan_status.html" %}
+  </div>
+  <div class="card">
+    <h2>Quota &amp; schedule</h2>
+    <ul class="plain">
+      <li><b>SAM.gov key:</b> {% if quota.has_sam_key %}set{% else %}<span class="warn">not set – use mock mode until it activates</span>{% endif %}</li>
+      <li><b>SAM.gov calls today:</b> {{ quota.sam_calls_used }} / {{ quota.sam_daily_limit }} ({{ quota.sam_remaining }} left)</li>
+      <li><b>USAspending calls today:</b> {{ quota.usaspending_calls }}</li>
+      <li><b>Daily scan:</b> {{ settings.schedule_time }} {{ settings.timezone }}{% if next_run %} · next {{ next_run.strftime('%a %b %d %H:%M') }}{% elif not settings.scheduler_enabled %} · disabled{% endif %}</li>
+      {% if last %}
+      <li><b>Last scan:</b> {{ last.finished_at or last.started_at }} ({{ last.mode }}) – {{ last.new }} new, {{ last.amendments }} amendments, {{ last.duplicates }} already seen, {{ last.sam_calls }} SAM calls</li>
+      {% if last.errors %}<li><details><summary class="warn">{{ last.errors|length }} warning(s)</summary><ul>{% for e in last.errors %}<li>{{ e }}</li>{% endfor %}</ul></details></li>{% endif %}
+      {% endif %}
+    </ul>
+  </div>
+</section>
+
+{% if top %}
+<section class="card">
+  <h2>Top open opportunities</h2>
+  {% with rows=top %}{% include "partials/opp_table.html" %}{% endwith %}
+</section>
+{% endif %}
+
+<section class="card brief">
+  <div class="row spread">
+    <h2>Daily briefing{% if brief_date %} – {{ brief_date }}{% endif %}</h2>
+    {% if brief_date %}<a href="/briefings/{{ brief_date }}/download?fmt=md">Download .md</a>{% endif %}
+  </div>
+  {% if brief_html %}<div class="prose">{{ brief_html|safe }}</div>
+  {% else %}<p>No briefing yet. Run a scan (choose <b>Mock</b> while your SAM.gov key activates).</p>{% endif %}
+</section>
+{% endblock %}

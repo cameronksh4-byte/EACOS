@@ -1,0 +1,257 @@
+"""Pydantic v2 schemas shared by the database layer, services and API."""
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+from typing import Any, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class BidStatus(str, Enum):
+    NEW = "New"
+    SOURCING = "Sourcing"
+    QUOTED = "Quoted"
+    SUBMITTED = "Submitted"
+    WON = "Won"
+    LOST = "Lost"
+
+
+STATUS_VALUES = [s.value for s in BidStatus]
+
+
+class Category(str, Enum):
+    MRO = "MRO"            # Industrial / facility MRO (HVAC, electrical, plumbing, tools, janitorial)
+    MEDICAL = "MEDICAL"    # Medical / surgical & DME
+    IT = "IT"              # IT & COTS hardware
+    GENERAL = "GENERAL"    # Could not classify
+
+
+class Contact(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str = ""
+    email: str = ""
+    phone: str = ""
+    type: str = ""
+
+
+class OpportunityIn(BaseModel):
+    """A notice normalised from a SAM.gov v2 search record."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notice_id: str = Field(min_length=1)
+    solicitation_number: Optional[str] = None
+    title: str = Field(min_length=1)
+    agency: str = ""
+    sub_agency: str = ""
+    office: str = ""
+    office_code: str = ""
+    naics: str = ""
+    psc: str = ""
+    set_aside_code: str = ""
+    set_aside_desc: str = ""
+    notice_type: str = ""
+    ptype: str = ""
+    posted_date: Optional[str] = None
+    response_deadline: Optional[str] = None
+    pop_city: str = ""
+    pop_state: str = ""
+    pop_zip: str = ""
+    description_url: str = ""
+    description_text: str = ""
+    resource_links: list[str] = Field(default_factory=list)
+    contacts: list[Contact] = Field(default_factory=list)
+    ui_link: str = ""
+    is_mock: bool = False
+    raw: dict[str, Any] = Field(default_factory=dict)
+
+
+class LineItem(BaseModel):
+    clin: str = ""
+    description: str = ""
+    quantity: Optional[float] = None
+    unit: str = ""
+    part_number: str = ""
+    nsn: str = ""
+    brand: str = ""
+
+
+class DistributorRecommendation(BaseModel):
+    name: str
+    url: str
+    score: float
+    reasons: list[str]
+    drop_ship: str
+    account_notes: str
+
+
+class NmrFlag(BaseModel):
+    level: str  # "alert" | "warning" | "info"
+    title: str
+    detail: str
+
+
+class SourcingAnalysis(BaseModel):
+    category: Category
+    subcategory: str = ""
+    line_items: list[LineItem] = Field(default_factory=list)
+    brands: list[str] = Field(default_factory=list)
+    large_brands: list[str] = Field(default_factory=list)
+    brand_name_or_equal: bool = False
+    brand_name_only: bool = False
+    nmr_flags: list[NmrFlag] = Field(default_factory=list)
+    distributors: list[DistributorRecommendation] = Field(default_factory=list)
+    drop_ship_note: str = ""
+    total_quantity: Optional[float] = None
+
+
+class AwardBenchmark(BaseModel):
+    award_key: str
+    award_id: str = ""
+    recipient_name: str = ""
+    award_amount: Optional[float] = None
+    start_date: Optional[str] = None
+    awarding_sub_agency: str = ""
+    office_code: str = ""
+    naics: str = ""
+    psc: str = ""
+    description: str = ""
+    pop_state: str = ""
+    pop_zip: str = ""
+    match_basis: str = ""
+    est_quantity: Optional[float] = None
+    est_unit_price: Optional[float] = None
+    url: str = ""
+
+
+class BenchmarkSummary(BaseModel):
+    count: int = 0
+    min_amount: Optional[float] = None
+    median_amount: Optional[float] = None
+    max_amount: Optional[float] = None
+    incumbents: list[str] = Field(default_factory=list)
+    median_unit_price: Optional[float] = None
+
+
+class PricingInput(BaseModel):
+    """Inputs for the bid pricing & margin calculator."""
+
+    unit_cost: float = Field(ge=0, description="Distributor unit cost (USD)")
+    quantity: float = Field(gt=0)
+    shipping_total: float = Field(0, ge=0, description="Total freight for the order (USD)")
+    other_costs: float = Field(0, ge=0, description="Any other fixed costs (USD)")
+    markup_pct: float = Field(18, ge=0, le=500)
+    card_fee_pct: float = Field(0, ge=0, le=10, description="Purchase-card processing fee %")
+
+
+class PricingResult(BaseModel):
+    cost_total: float
+    unit_price: float
+    price_total: float
+    card_fee: float
+    net_profit: float
+    margin_pct: float
+    markup_pct: float
+    breakeven_unit_price: float
+    acquisition_band: str
+    warnings: list[str] = Field(default_factory=list)
+
+
+class QuoteCreate(PricingInput):
+    distributor: str = Field(min_length=1, max_length=120)
+    part_number: str = Field("", max_length=120)
+    item_description: str = Field("", max_length=500)
+    notes: str = Field("", max_length=2000)
+
+
+class Quote(QuoteCreate):
+    id: int
+    opportunity_id: int
+    unit_price: float
+    price_total: float
+    net_profit: float
+    margin_pct: float
+    created_at: str
+
+
+class StatusUpdate(BaseModel):
+    status: BidStatus
+    note: str = Field("", max_length=1000)
+
+
+class NotesUpdate(BaseModel):
+    notes: str = Field("", max_length=10000)
+
+
+class OpportunityOut(BaseModel):
+    id: int
+    notice_id: str
+    solicitation_number: Optional[str]
+    title: str
+    agency: str
+    sub_agency: str
+    office: str
+    office_code: str
+    naics: str
+    psc: str
+    set_aside_code: str
+    set_aside_desc: str
+    notice_type: str
+    ptype: str
+    posted_date: Optional[str]
+    response_deadline: Optional[str]
+    pop_city: str
+    pop_state: str
+    pop_zip: str
+    description_text: str
+    ui_link: str
+    relevance_score: float
+    matched_terms: str
+    category: Optional[str]
+    estimated_value: Optional[float]
+    status: BidStatus
+    amendment_count: int
+    is_mock: bool
+    notes: str
+    created_at: str
+    updated_at: str
+
+    @field_validator("is_mock", mode="before")
+    @classmethod
+    def _int_to_bool(cls, value: Any) -> bool:
+        return bool(value)
+
+
+class OpportunityDetail(OpportunityOut):
+    contacts: list[Contact] = Field(default_factory=list)
+    resource_links: list[str] = Field(default_factory=list)
+    analysis: Optional[SourcingAnalysis] = None
+    benchmarks: list[AwardBenchmark] = Field(default_factory=list)
+    benchmark_summary: BenchmarkSummary = Field(default_factory=BenchmarkSummary)
+    quotes: list[Quote] = Field(default_factory=list)
+
+
+class ScanResult(BaseModel):
+    mode: str
+    started_at: datetime
+    finished_at: Optional[datetime] = None
+    sam_calls: int = 0
+    usaspending_calls: int = 0
+    fetched: int = 0
+    new: int = 0
+    amendments: int = 0
+    duplicates: int = 0
+    filtered_in: int = 0
+    descriptions_fetched: int = 0
+    enriched: int = 0
+    errors: list[str] = Field(default_factory=list)
+
+
+class QuotaStatus(BaseModel):
+    date: str
+    sam_calls_used: int
+    sam_daily_limit: int
+    sam_remaining: int
+    usaspending_calls: int
+    has_sam_key: bool

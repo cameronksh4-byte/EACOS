@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Opportunities{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Opportunities</h1>
+  <form class="row filters" hx-get="/opportunities" hx-target="#opp-table" hx-swap="outerHTML"
+        hx-trigger="change, keyup changed delay:400ms from:input[name=q]" hx-push-url="true">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search title, solicitation #, office, NAICS, PSC" aria-label="Search">
+    <select name="status" aria-label="Status"><option value="">All statuses</option>
+      {% for s in STATUS_VALUES %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <select name="category" aria-label="Category"><option value="">All categories</option>
+      {% for c in CATEGORIES %}<option {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <label class="check"><input type="checkbox" name="include_closed" value="true" {% if include_closed %}checked{% endif %}> Include closed</label>
+  </form>
+  {% include "partials/opp_table.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+.env
+data/
+cache/*
+!cache/.gitkeep
+briefings/*
+!briefings/.gitkeep
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

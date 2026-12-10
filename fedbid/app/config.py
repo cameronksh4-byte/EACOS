@@ -1,0 +1,245 @@
+"""Application settings.
+
+All settings come from environment variables (loaded from a local ``.env`` file
+if present). ``Settings`` is a Pydantic model so bad values fail fast with a
+clear error instead of surfacing later as a confusing API failure.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic import BaseModel, Field, field_validator
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load .env from the project root (no error if it does not exist).
+load_dotenv(BASE_DIR / ".env")
+
+
+def _csv(name: str, default: str) -> list[str]:
+    raw = os.getenv(name) or default  # a blank value in .env means "use the default"
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    return int(raw) if raw and raw.strip() else default
+
+
+def _float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    return float(raw) if raw and raw.strip() else default
+
+
+# Product-focused NAICS codes common on VA supply buys. Edit in .env.
+DEFAULT_NAICS = ",".join(
+    [
+        "423450",  # Medical, dental & hospital equipment wholesalers
+        "423430",  # Computer & peripheral equipment wholesalers
+        "423610",  # Electrical apparatus wholesalers
+        "423710",  # Hardware wholesalers
+        "423720",  # Plumbing & heating equipment wholesalers
+        "423730",  # HVAC equipment & supplies wholesalers
+        "423840",  # Industrial supplies wholesalers
+        "423850",  # Service establishment equipment (janitorial) wholesalers
+        "424130",  # Industrial & personal service paper wholesalers
+        "424690",  # Other chemical wholesalers
+        "339112",  # Surgical & medical instrument manufacturing
+        "339113",  # Surgical appliance & supplies manufacturing
+        "334111",  # Electronic computer manufacturing
+        "334118",  # Computer terminal & peripheral manufacturing
+        "333415",  # HVAC & commercial refrigeration equipment manufacturing
+        "333413",  # Industrial fans, blowers & air purification (filters)
+        "322291",  # Sanitary paper product manufacturing
+        "325612",  # Polish & other sanitation good manufacturing
+    ]
+)
+
+# Product Service Code (PSC) prefixes for supplies. A notice matches if its
+# PSC starts with any of these.
+DEFAULT_PSC_PREFIXES = "41,42,45,51,52,53,59,61,62,65,66,70,72,73,75,79,80,84,85"
+
+DEFAULT_KEYWORDS = (
+    "filter,hvac,janitorial,paper towel,toilet tissue,soap,sanitizer,glove,"
+    "gloves,supplies,supply,tools,lamp,ballast,battery,batteries,monitor,"
+    "laptop,toner,mop,trash liner,can liner,disinfectant,wipes,pump,valve,"
+    "thermostat,belt,motor,brand name or equal,medical supplies,dme,"
+    "wheelchair,walker,exam table,ppe,mask,gown,cleaning"
+)
+
+DEFAULT_EXCLUDE = (
+    "construction services,design-build,architect-engineer,a-e services,"
+    "hospice,nursing home,dialysis,transportation of beneficiaries,"
+    "lease of space,leased space,elevator maintenance,guard services"
+)
+
+
+class Settings(BaseModel):
+    """Validated runtime settings."""
+
+    # --- SAM.gov ---------------------------------------------------------
+    sam_api_key: str = ""
+    sam_base_url: str = "https://api.sam.gov/opportunities/v2/search"
+    sam_desc_url: str = "https://api.sam.gov/prod/opportunities/v1/noticedesc"
+    sam_daily_call_limit: int = Field(10, ge=1)
+    sam_agency_param: str = "organizationName"
+    sam_agencies: list[str] = Field(default_factory=lambda: ["Veterans Affairs"])
+    sam_agency_match: list[str] = Field(default_factory=lambda: ["VETERANS AFFAIRS"])
+    sam_ptypes: list[str] = Field(default_factory=lambda: ["r", "k", "o"])
+    sam_split_ptypes: bool = False
+    sam_set_asides: list[str] = Field(default_factory=list)
+    sam_lookback_days: int = Field(2, ge=1, le=364)
+    sam_page_limit: int = Field(1000, ge=1, le=1000)
+    sam_max_pages: int = Field(3, ge=1)
+    sam_max_desc_fetch: int = Field(7, ge=0)
+    sam_download_attachments: bool = False
+    sam_max_attachments_per_notice: int = Field(3, ge=0)
+    sam_max_attachment_mb: float = Field(10.0, gt=0)
+    sam_search_cache_hours: float = Field(12.0, ge=0)
+
+    # --- USAspending -----------------------------------------------------
+    usaspending_url: str = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
+    usaspending_min_interval: float = Field(1.5, ge=0)
+    usaspending_years: int = Field(5, ge=1, le=15)
+    usaspending_cache_hours: float = Field(24.0, ge=0)
+    usaspending_agency: str = "Department of Veterans Affairs"
+
+    # --- Filtering -------------------------------------------------------
+    naics_codes: list[str] = Field(default_factory=list)
+    psc_prefixes: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    exclude_keywords: list[str] = Field(default_factory=list)
+    min_relevance_score: float = 25.0
+
+    # --- Thresholds & pricing -------------------------------------------
+    micro_purchase_threshold: float = 15_000.0
+    simplified_acquisition_threshold: float = 350_000.0
+    default_markup_pct: float = Field(18.0, ge=0, le=500)
+    default_card_fee_pct: float = Field(0.0, ge=0, le=10)
+
+    # --- Briefing & scheduler -------------------------------------------
+    brief_window_hours: int = Field(48, ge=1)
+    brief_max_items: int = Field(15, ge=1)
+    schedule_time: str = "06:30"
+    timezone: str = "America/Chicago"
+    scheduler_enabled: bool = True
+
+    # --- Company (used in RFQ emails) -----------------------------------
+    company_name: str = "Your Company LLC"
+    company_uei: str = ""
+    company_cage: str = ""
+    company_contact_name: str = ""
+    company_email: str = ""
+    company_phone: str = ""
+    company_address: str = ""
+
+    # --- Paths -----------------------------------------------------------
+    database_path: Path = BASE_DIR / "data" / "fedbid.db"
+    cache_dir: Path = BASE_DIR / "cache"
+    briefings_dir: Path = BASE_DIR / "briefings"
+
+    @field_validator("schedule_time")
+    @classmethod
+    def _check_time(cls, value: str) -> str:
+        hour, _, minute = value.partition(":")
+        if not (hour.isdigit() and minute.isdigit() and 0 <= int(hour) < 24 and 0 <= int(minute) < 60):
+            raise ValueError("SCHEDULE_TIME must look like HH:MM (24-hour clock)")
+        return f"{int(hour):02d}:{int(minute):02d}"
+
+    @field_validator("sam_ptypes")
+    @classmethod
+    def _check_ptypes(cls, value: list[str]) -> list[str]:
+        allowed = set("upasogkir")
+        bad = [v for v in value if v not in allowed]
+        if bad:
+            raise ValueError(f"Unknown SAM ptype codes: {bad}. Allowed: {sorted(allowed)}")
+        return value
+
+    @property
+    def has_sam_key(self) -> bool:
+        return bool(self.sam_api_key.strip())
+
+    def ensure_dirs(self) -> None:
+        for path in (self.database_path.parent, self.cache_dir, self.briefings_dir):
+            path.mkdir(parents=True, exist_ok=True)
+
+
+def _path(name: str, default: Path) -> Path:
+    raw = os.getenv(name)
+    if not raw:
+        return default
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+def load_settings() -> Settings:
+    """Build settings from the environment."""
+    return Settings(
+        sam_api_key=os.getenv("SAM_API_KEY", ""),
+        sam_base_url=os.getenv("SAM_BASE_URL") or "https://api.sam.gov/opportunities/v2/search",
+        sam_desc_url=os.getenv("SAM_DESC_URL") or "https://api.sam.gov/prod/opportunities/v1/noticedesc",
+        sam_daily_call_limit=_int("SAM_DAILY_CALL_LIMIT", 10),
+        sam_agency_param=os.getenv("SAM_AGENCY_PARAM") or "organizationName",
+        sam_agencies=_csv("SAM_AGENCIES", "Veterans Affairs"),
+        sam_agency_match=[a.upper() for a in _csv("SAM_AGENCY_MATCH", "VETERANS AFFAIRS")],
+        sam_ptypes=_csv("SAM_PTYPES", "r,k,o"),
+        sam_split_ptypes=_bool("SAM_SPLIT_PTYPES", False),
+        sam_set_asides=_csv("SAM_SET_ASIDES", ""),
+        sam_lookback_days=_int("SAM_LOOKBACK_DAYS", 2),
+        sam_page_limit=_int("SAM_PAGE_LIMIT", 1000),
+        sam_max_pages=_int("SAM_MAX_PAGES", 3),
+        sam_max_desc_fetch=_int("SAM_MAX_DESC_FETCH", 7),
+        sam_download_attachments=_bool("SAM_DOWNLOAD_ATTACHMENTS", False),
+        sam_max_attachments_per_notice=_int("SAM_MAX_ATTACHMENTS_PER_NOTICE", 3),
+        sam_max_attachment_mb=_float("SAM_MAX_ATTACHMENT_MB", 10.0),
+        sam_search_cache_hours=_float("SAM_SEARCH_CACHE_HOURS", 12.0),
+        usaspending_url=os.getenv(
+            "USASPENDING_URL", "https://api.usaspending.gov/api/v2/search/spending_by_award/"
+        ),
+        usaspending_min_interval=_float("USASPENDING_MIN_INTERVAL", 1.5),
+        usaspending_years=_int("USASPENDING_YEARS", 5),
+        usaspending_cache_hours=_float("USASPENDING_CACHE_HOURS", 24.0),
+        usaspending_agency=os.getenv("USASPENDING_AGENCY") or "Department of Veterans Affairs",
+        naics_codes=_csv("NAICS_CODES", DEFAULT_NAICS),
+        psc_prefixes=[p.upper() for p in _csv("PSC_PREFIXES", DEFAULT_PSC_PREFIXES)],
+        keywords=[k.lower() for k in _csv("KEYWORDS", DEFAULT_KEYWORDS)],
+        exclude_keywords=[k.lower() for k in _csv("EXCLUDE_KEYWORDS", DEFAULT_EXCLUDE)],
+        min_relevance_score=_float("MIN_RELEVANCE_SCORE", 25.0),
+        micro_purchase_threshold=_float("MICRO_PURCHASE_THRESHOLD", 15_000.0),
+        simplified_acquisition_threshold=_float("SIMPLIFIED_ACQUISITION_THRESHOLD", 350_000.0),
+        default_markup_pct=_float("DEFAULT_MARKUP_PCT", 18.0),
+        default_card_fee_pct=_float("DEFAULT_CARD_FEE_PCT", 0.0),
+        brief_window_hours=_int("BRIEF_WINDOW_HOURS", 48),
+        brief_max_items=_int("BRIEF_MAX_ITEMS", 15),
+        schedule_time=os.getenv("SCHEDULE_TIME") or "06:30",
+        timezone=os.getenv("TIMEZONE") or "America/Chicago",
+        scheduler_enabled=_bool("SCHEDULER_ENABLED", True),
+        company_name=os.getenv("COMPANY_NAME") or "Your Company LLC",
+        company_uei=os.getenv("COMPANY_UEI", ""),
+        company_cage=os.getenv("COMPANY_CAGE", ""),
+        company_contact_name=os.getenv("COMPANY_CONTACT_NAME", ""),
+        company_email=os.getenv("COMPANY_EMAIL", ""),
+        company_phone=os.getenv("COMPANY_PHONE", ""),
+        company_address=os.getenv("COMPANY_ADDRESS", ""),
+        database_path=_path("DATABASE_PATH", BASE_DIR / "data" / "fedbid.db"),
+        cache_dir=_path("CACHE_DIR", BASE_DIR / "cache"),
+        briefings_dir=_path("BRIEFINGS_DIR", BASE_DIR / "briefings"),
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Cached settings singleton. Tests call ``get_settings.cache_clear()``."""
+    settings = load_settings()
+    settings.ensure_dirs()
+    return settings

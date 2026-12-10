@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ o.title }}{% endblock %}
+{% block content %}
+{% set a = o.analysis %}
+<section class="card">
+  <p class="muted small"><a href="/opportunities">← Opportunities</a></p>
+  <h1>{{ o.title }}{% if o.is_mock %} <span class="tag mock">sample data</span>{% endif %}</h1>
+  <div class="grid two">
+    <ul class="plain">
+      <li><b>Solicitation:</b> {{ o.solicitation_number or '—' }} · notice {{ o.notice_id }}{% if o.amendment_count %} · amended {{ o.amendment_count }}×{% endif %}</li>
+      <li><b>Type:</b> {{ o.notice_type or '—' }}</li>
+      <li><b>Set-aside:</b> {{ o.set_aside_desc or o.set_aside_code or 'None / full and open' }}</li>
+      <li><b>Office:</b> {{ o.office or o.sub_agency }}{% if o.office_code %} ({{ o.office_code }}){% endif %}</li>
+      <li><b>Deliver to:</b> {{ [o.pop_city, o.pop_state, o.pop_zip]|select|join(', ') or '—' }}</li>
+    </ul>
+    <ul class="plain">
+      <li><b>Posted:</b> {{ o.posted_date or '—' }}</li>
+      <li><b>Respond by:</b> {{ due(o.response_deadline) }}</li>
+      <li><b>NAICS / PSC:</b> {{ o.naics or '—' }} / {{ o.psc or '—' }} · {{ o.category or 'unclassified' }}{% if a and a.subcategory %} ({{ a.subcategory }}){% endif %}</li>
+      <li><b>Relevance:</b> {{ '%.0f'|format(o.relevance_score) }}{% if o.matched_terms %} – {{ o.matched_terms }}{% endif %}</li>
+      <li><b>Estimated value:</b> {{ o.estimated_value|money }}</li>
+    </ul>
+  </div>
+  <p class="row">
+    {% if o.ui_link %}<a class="button" href="{{ o.ui_link }}" target="_blank" rel="noopener">Open on SAM.gov</a>{% endif %}
+    {% for c in o.contacts %}{% if c.email %}<a class="button secondary" href="mailto:{{ c.email }}">Email {{ c.name or c.email }}</a>{% endif %}{% endfor %}
+  </p>
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>Pipeline status</h2>
+    {% with status=o.status.value, opp_id=o.id %}{% include "partials/status.html" %}{% endwith %}
+    <h3>Notes</h3>
+    <form hx-post="/opportunities/{{ o.id }}/notes" hx-target="#notes-saved" hx-trigger="submit, keyup changed delay:1s from:textarea">
+      <textarea name="notes" rows="5" aria-label="Notes">{{ o.notes }}</textarea>
+      <div class="row"><button type="submit" class="secondary">Save notes</button><span id="notes-saved"></span></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Compliance</h2>
+    {% if a and a.nmr_flags %}
+      {% for f in a.nmr_flags %}<div class="flag {{ f.level }}"><b>{{ f.title }}.</b> {{ f.detail }}</div>{% endfor %}
+    {% else %}<p>No flags. Run a scan to analyse this notice.</p>{% endif %}
+    {% if a and a.brands %}<p class="small"><b>Brands named:</b> {{ a.brands|join(', ') }}{% if a.brand_name_only %} · <b>brand name only</b>{% elif a.brand_name_or_equal %} · brand name or equal{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Line items</h2>
+  {% if a and a.line_items %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>CLIN</th><th>Description</th><th>Qty</th><th>Unit</th><th>Part #</th><th>NSN</th><th>Brand</th></tr></thead>
+    <tbody>{% for i in a.line_items %}
+      <tr><td>{{ i.clin }}</td><td>{{ i.description }}</td><td class="num">{{ '%g'|format(i.quantity) if i.quantity else '' }}</td>
+      <td>{{ i.unit }}</td><td>{{ i.part_number }}</td><td>{{ i.nsn }}</td><td>{{ i.brand }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>No line items found in the description. Open the solicitation on SAM.gov for the schedule of items.</p>{% endif %}
+  {% if o.description_text %}<details><summary>Full description</summary><pre class="desc">{{ o.description_text }}</pre></details>{% endif %}
+  {% if o.resource_links %}<p class="small"><b>Attachments:</b> {% for l in o.resource_links %}<a href="{{ l }}" target="_blank" rel="noopener">file {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %} (download from SAM.gov; your API key is not attached to these links)</p>{% endif %}
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>Where to source</h2>
+    {% if a %}
+    <ol class="distributors">
+      {% for d in a.distributors %}
+      <li><a href="{{ d.url }}" target="_blank" rel="noopener"><b>{{ d.name }}</b></a> <span class="muted small">score {{ '%.0f'|format(d.score) }} · {{ d.reasons|join(', ') }}</span>
+        <div class="small">{{ d.drop_ship }}</div><div class="small muted">{{ d.account_notes }}</div></li>
+      {% endfor %}
+    </ol>
+    <p class="small"><b>Drop-ship:</b> {{ a.drop_ship_note }}</p>
+    {% else %}<p>Not analysed yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>What the VA paid before</h2>
+    {% set s = o.benchmark_summary %}
+    {% if o.benchmarks %}
+    <p class="small">Median award {{ s.median_amount|money }} (range {{ s.min_amount|money }}–{{ s.max_amount|money }}){% if s.median_unit_price %} · median est. unit price {{ s.median_unit_price|money }}{% endif %}</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Awarded</th><th>Vendor</th><th>Amount</th><th>Unit est.</th></tr></thead>
+      <tbody>{% for b in o.benchmarks %}
+        <tr><td class="small">{{ b.start_date }}</td>
+        <td>{% if b.url %}<a href="{{ b.url }}" target="_blank" rel="noopener">{{ b.recipient_name }}</a>{% else %}{{ b.recipient_name }}{% endif %}
+          <div class="muted small">{{ b.award_id }} · {{ b.match_basis }}</div><div class="small">{{ b.description[:160] }}</div></td>
+        <td class="num">{{ b.award_amount|money }}</td><td class="num">{{ b.est_unit_price|money }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p class="muted small">Unit estimates are only shown when a quantity appears in the award description.</p>
+    {% else %}<p>No matching VA awards found yet.</p>{% endif %}
+  </div>
+</section>
+
+<section class="grid two">
+  <div class="card">
+    <h2>Pricing &amp; margin</h2>
+    <form id="calc" hx-post="/pricing/calc" hx-target="#calc-result" hx-trigger="input changed delay:300ms, submit">
+      <input type="hidden" name="opportunity_id" value="{{ o.id }}">
+      {% include "partials/pricing_fields.html" %}
+      <div id="calc-result"></div>
+      <h3>Save as a supplier quote</h3>
+      <div class="fields">
+        <label>Distributor<input name="distributor" value="{{ a.distributors[0].name if a and a.distributors else '' }}"></label>
+        <label>Part #<input name="part_number"></label>
+        <label class="wide">Item<input name="item_description"></label>
+        <label class="wide">Notes<input name="notes" placeholder="lead time, quote #, rep name"></label>
+      </div>
+      <button type="button" hx-post="/opportunities/{{ o.id }}/quotes" hx-include="#calc" hx-target="#quotes" hx-swap="outerHTML">Save quote</button>
+    </form>
+    {% with quotes=o.quotes, opp_id=o.id, error=None %}{% include "partials/quotes.html" %}{% endwith %}
+  </div>
+  <div class="card">
+    <div class="row spread"><h2>RFQ email</h2><button type="button" class="secondary" data-copy="rfq">Copy</button></div>
+    <pre id="rfq" class="email">{{ email }}</pre>
+  </div>
+</section>
+{% endblock %}

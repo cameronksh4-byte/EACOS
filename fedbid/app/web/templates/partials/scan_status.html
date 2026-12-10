@@ -1,0 +1,11 @@
+<div id="scan-status" class="scan-status"
+     {% if scan.running %}hx-get="/actions/scan-status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if scan.running %}
+    <p class="info">Scanning ({{ scan.mode }}) since {{ scan.started_at }}… USAspending lookups are rate-limited, so this can take a minute or two.</p>
+  {% elif scan.error %}
+    <p class="warn">{{ scan.error }}</p>
+  {% elif scan.last %}
+    <p class="ok">Scan finished: {{ scan.last.new }} new, {{ scan.last.amendments }} amendments, {{ scan.last.enriched }} priced from history.
+      <a href="/">Refresh the dashboard</a></p>
+  {% endif %}
+</div>

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Briefings{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Daily briefings</h1>
+  {% if briefs %}
+  <table><thead><tr><th>Date</th><th>Items</th><th>Files</th></tr></thead><tbody>
+  {% for b in briefs %}<tr><td><a href="/briefings/{{ b.brief_date }}">{{ b.brief_date }}</a></td><td class="num">{{ b.item_count }}</td>
+    <td><a href="/briefings/{{ b.brief_date }}/download?fmt=md">.md</a> · <a href="/briefings/{{ b.brief_date }}/download?fmt=html">.html</a></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p>No briefings yet.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+<div id="status-box">
+  <form class="row" hx-post="/opportunities/{{ opp_id }}/status" hx-target="#status-box" hx-swap="outerHTML">
+    <select name="status" aria-label="Status">{% for s in STATUS_VALUES %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <input name="note" placeholder="optional note" aria-label="Status note">
+    <button type="submit">Update</button>
+  </form>
+  {% if history %}<ul class="history small">{% for h in history|reverse %}
+    <li>{{ h.changed_at[:16].replace('T', ' ') }} – {{ h.from_status or '—' }} → <b>{{ h.to_status }}</b>{% if h.note %}: {{ h.note }}{% endif %}</li>
+  {% endfor %}</ul>{% endif %}
+</div>

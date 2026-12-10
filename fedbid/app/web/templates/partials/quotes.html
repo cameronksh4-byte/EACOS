@@ -1,0 +1,16 @@
+<div id="quotes">
+  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
+  {% if quotes %}
+  <h3>Saved quotes</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Distributor</th><th>Item</th><th>Qty</th><th>Cost/unit</th><th>Price/unit</th><th>Total</th><th>Profit</th><th></th></tr></thead>
+    <tbody>{% for q in quotes %}
+      <tr><td>{{ q.distributor }}</td><td class="small">{{ q.part_number }} {{ q.item_description }}{% if q.notes %}<div class="muted">{{ q.notes }}</div>{% endif %}</td>
+      <td class="num">{{ '%g'|format(q.quantity) }}</td><td class="num">{{ q.unit_cost|money }}</td><td class="num">{{ q.unit_price|money }}</td>
+      <td class="num">{{ q.price_total|money }}</td><td class="num">{{ q.net_profit|money }} ({{ '%.1f'|format(q.margin_pct) }}%)</td>
+      <td><button type="button" class="link" hx-post="/opportunities/{{ opp_id }}/quotes/{{ q.id }}/delete" hx-target="#quotes" hx-swap="outerHTML" hx-confirm="Delete this quote?">Delete</button></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="small"><b>Quote total (all lines):</b> {{ quotes|sum(attribute='price_total')|money }}</p>
+  {% endif %}
+</div>

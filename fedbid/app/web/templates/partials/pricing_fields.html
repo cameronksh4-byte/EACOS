@@ -1,0 +1,9 @@
+<div class="fields">
+  <label>Unit cost ($)<input name="unit_cost" inputmode="decimal" required placeholder="0.00"></label>
+  <label>Quantity<input name="quantity" inputmode="decimal" value="{{ default_qty if default_qty is defined else 1 }}"></label>
+  <label>Shipping total ($)<input name="shipping_total" inputmode="decimal" value="0"></label>
+  <label>Other costs ($)<input name="other_costs" inputmode="decimal" value="0"></label>
+  <label>Markup %<input name="markup_pct" inputmode="decimal" value="{{ settings.default_markup_pct }}"></label>
+  <label>Card fee %<input name="card_fee_pct" inputmode="decimal" value="{{ settings.default_card_fee_pct }}"></label>
+</div>
+<p class="small muted">Typical micro-purchase markup is 12–25%. Card fee applies when the VA pays by purchase card.</p>
