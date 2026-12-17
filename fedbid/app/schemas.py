@@ -291,6 +291,7 @@ class Verdict(str, Enum):
     PASS = "PASS"
     REJECT = "REJECT"
     INCOMPLETE = "INCOMPLETE"  # a line is missing its quantity or supplier cost
+    REVIEW = "REVIEW"          # under the floor on a thin-margin type (medical, IT): your call, not blocked
 
 
 class EstimateLineIn(BaseModel):
@@ -309,6 +310,8 @@ class EstimateLineIn(BaseModel):
     supplier: str = Field("", max_length=120)
     supplier_unit_cost: Optional[float] = Field(None, ge=0)
     freight: Optional[float] = Field(None, ge=0)  # supplier-quoted freight for this line
+    # Lowest delivered unit price a buyer can see (GSA Advantage, Grainger, Amazon Business).
+    market_unit_price: Optional[float] = Field(None, ge=0)
 
 
 class EstimateLine(EstimateLineIn):
@@ -333,6 +336,12 @@ class PricedLine(BaseModel):
     unit: str
     product_type: ProductType
     markup_pct: float
+    floor_pct: float = 0.0
+    market_unit_price: Optional[float] = None
+    markup_unit_price: Optional[float] = None    # what the markup rule alone would charge
+    price_basis: str = ""                        # "markup" or "market"
+    net_profit: Optional[float] = None           # after this line's share of the card fee
+    margin_pct: Optional[float] = None
     goods_cost: Optional[float] = None
     freight: Optional[float] = None
     freight_estimated: bool = False
@@ -354,6 +363,7 @@ class EstimateResult(BaseModel):
     price_total: float
     net_profit: float
     margin_pct: float
+    floor_pct: float = 0.0                       # sales-weighted floor across the lines
     required_profit: float
     verdict: Verdict
     reasons: list[str] = Field(default_factory=list)

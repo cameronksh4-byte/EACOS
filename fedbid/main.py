@@ -6,7 +6,8 @@
     python main.py daily [--mock]          # scan + brief once (for cron / Task Scheduler)
     python main.py schedule                # stay running and scan every morning
     python main.py estimate ID [--cost 1=12.50] [--freight 1=20] [--freight-total 45]
-                              [--qty 1=10] [--type 1=hvac_filters] [--csv FILE]
+                              [--market 1=14.99] [--qty 1=10] [--type 1=hvac_filters] [--csv FILE]
+                              exit code: 0 PASS, 4 REVIEW, 3 REJECT/INCOMPLETE
     python main.py init-db | quota | purge-mock
 """
 from __future__ import annotations
@@ -124,6 +125,7 @@ def cmd_estimate(args: argparse.Namespace) -> int:
         freights = _pairs(args.freight, "freight")
         qtys = _pairs(args.qty, "qty")
         types = _pairs(args.type, "type")
+        markets = _pairs(args.market, "market")
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -137,7 +139,7 @@ def cmd_estimate(args: argparse.Namespace) -> int:
             est = repo.create_estimate(conn, args.id, estimator.seed_lines(detail), settings=settings)
             print(f"Created an estimate with {len(est.lines)} line(s) from the notice.")
         by_no = {line.line_no: line for line in est.lines}
-        unknown = sorted((set(costs) | set(freights) | set(qtys) | set(types)) - set(by_no))
+        unknown = sorted((set(costs) | set(freights) | set(qtys) | set(types) | set(markets)) - set(by_no))
         if unknown:
             print(f"Unknown line number(s): {unknown}. This estimate has lines 1-{len(est.lines)}.", file=sys.stderr)
             return 2
@@ -153,7 +155,9 @@ def cmd_estimate(args: argparse.Namespace) -> int:
                     data["quantity"] = float(qtys[no].replace(",", "")) if qtys[no] else None
                 if no in types:
                     data["product_type"] = ProductType(types[no])
-                if no in costs or no in freights or no in qtys or no in types:
+                if no in markets:
+                    data["market_unit_price"] = float(markets[no].replace("$", "").replace(",", "")) if markets[no] else None
+                if any(no in d for d in (costs, freights, qtys, types, markets)):
                     updates[line.id] = EstimateLineIn(**data)
             inputs = None
             if args.freight_total is not None:
@@ -170,29 +174,35 @@ def cmd_estimate(args: argparse.Namespace) -> int:
     print(f"{detail.title}")
     print(f"  {detail.solicitation_number or detail.notice_id} · due {detail.response_deadline or '-'}")
     print()
-    print(f"{'#':>2}  {'CLIN':<6} {'Description':<34} {'Qty':>7} {'Type':<19} {'Cost/unit':>10} {'Unit price':>11} {'Extended':>11}")
+    print(f"{'#':>2}  {'CLIN':<6} {'Description':<30} {'Qty':>7} {'Type':<19} {'Cost/unit':>10} {'Market low':>10}"
+          f" {'Unit price':>11} {'Extended':>11} {'Margin':>7}")
     for line, p in zip(est.lines, r.lines):
-        desc = (p.description[:33] + "…") if len(p.description) > 34 else p.description
+        desc = (p.description[:29] + "…") if len(p.description) > 30 else p.description
         qty = f"{p.quantity:g}" if p.quantity else "?"
         cost = _money(line.supplier_unit_cost) or "?"
-        print(f"{p.line_no:>2}  {p.clin:<6} {desc:<34} {qty:>7} {p.product_type.value:<19} {cost:>10}"
-              f" {_money(p.unit_price):>11} {_money(p.line_total):>11}")
+        unit = _money(p.unit_price) + ("*" if p.price_basis == "market" else "")
+        margin = f"{p.margin_pct:.1f}%" if p.margin_pct is not None else ""
+        print(f"{p.line_no:>2}  {p.clin:<6} {desc:<30} {qty:>7} {p.product_type.value:<19} {cost:>10}"
+              f" {_money(p.market_unit_price) or '-':>10} {unit:>11} {_money(p.line_total):>11} {margin:>7}")
+    if any(p.price_basis == "market" for p in r.lines):
+        print(f"  * priced {settings.market_undercut_pct:g}% under the market low")
     print()
     print(f"Bid total {_money(r.price_total)}   cost {_money(r.cost_total)}   card fee {_money(r.card_fee)}"
-          f"   profit {_money(r.net_profit)}   margin {r.margin_pct:.1f}%")
+          f"   profit {_money(r.net_profit)}   margin {r.margin_pct:.1f}% (floor {r.floor_pct:g}%)")
     print(f"VERDICT: {r.verdict.value}")
     for reason in r.reasons:
         print(f"  - {reason}")
     for warning in r.warnings:
         print(f"  ! {warning}")
     if args.csv:
-        if r.verdict.value != "PASS":
+        if r.verdict.value not in ("PASS", "REVIEW"):
             print("Quote sheet not written: the estimate has not passed.", file=sys.stderr)
             return 1
         with open(args.csv, "w", newline="", encoding="utf-8") as fh:
             fh.write(estimator.quote_sheet_csv(r))
-        print(f"Quote sheet written to {args.csv}")
-    return 0 if r.verdict.value == "PASS" else 3
+        note = " (flagged for review: under the floor, bid only if it is worth it)" if r.verdict.value == "REVIEW" else ""
+        print(f"Quote sheet written to {args.csv}{note}")
+    return {"PASS": 0, "REVIEW": 4}.get(r.verdict.value, 3)
 
 
 def cmd_init_db(args: argparse.Namespace) -> int:
@@ -258,15 +268,17 @@ def build_parser() -> argparse.ArgumentParser:
     daily.add_argument("--mock", action="store_true", help="force mock mode")
     daily.set_defaults(func=cmd_daily)
 
-    est = sub.add_parser("estimate", help="price an opportunity with the fixed rules (PASS / REJECT)")
+    est = sub.add_parser("estimate", help="price an opportunity with the fixed rules (PASS / REVIEW / REJECT)")
     est.add_argument("id", type=int, help="opportunity id (the number in /opportunities/ID)")
     est.add_argument("--cost", action="append", metavar="LINE=COST", help="supplier unit cost for a line")
     est.add_argument("--freight", action="append", metavar="LINE=AMOUNT", help="quoted freight for a line")
     est.add_argument("--freight-total", type=float, metavar="AMOUNT",
                      help="one freight quote for the whole order (-1 clears it)")
+    est.add_argument("--market", action="append", metavar="LINE=PRICE",
+                     help="lowest delivered unit price a buyer can see (GSA Advantage, distributor site, Amazon Business)")
     est.add_argument("--qty", action="append", metavar="LINE=QTY", help="set a line's quantity")
     est.add_argument("--type", action="append", metavar="LINE=TYPE", help="set a line's product type")
-    est.add_argument("--csv", metavar="FILE", help="write the quote sheet (only when the estimate passes)")
+    est.add_argument("--csv", metavar="FILE", help="write the quote sheet (only on PASS or REVIEW)")
     est.set_defaults(func=cmd_estimate)
 
     sub.add_parser("schedule", help="stay running and do the daily scan at SCHEDULE_TIME").set_defaults(func=cmd_schedule)

@@ -116,6 +116,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
     templates.env.filters["money"] = money
     templates.env.globals.update(STATUS_VALUES=STATUS_VALUES, CATEGORIES=[c.value for c in Category],
                                  PRODUCT_TYPES=[(t.value, PRODUCT_TYPE_LABELS[t]) for t in ProductType],
+                                 PRODUCT_TYPE_LABEL={t.value: PRODUCT_TYPE_LABELS[t] for t in ProductType},
                                  settings=settings,
                                  due=lambda d: days_left(d, date.today()).replace("**", ""))
 
@@ -325,7 +326,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             for field in EstimateLineIn.model_fields:
                 if key + field not in form:
                     data[field] = current[field]
-                elif field in ("quantity", "supplier_unit_cost", "freight"):
+                elif field in ("quantity", "supplier_unit_cost", "freight", "market_unit_price"):
                     data[field] = _opt_num(form[key + field])
                 else:
                     data[field] = str(form[key + field])
@@ -377,7 +378,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
     @app.get("/opportunities/{opp_id}/estimate/quote-sheet.csv")
     def estimate_csv(opp_id: int):
         est = ensure_estimate(opp_id)
-        if est.result.verdict != Verdict.PASS:
+        if est.result.verdict not in (Verdict.PASS, Verdict.REVIEW):
             raise HTTPException(409, f"The estimate is {est.result.verdict.value}; fix it before exporting a quote sheet.")
         detail = load_detail(opp_id)
         body = estimator.quote_sheet_csv(est.result)

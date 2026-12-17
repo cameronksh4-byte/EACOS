@@ -4,36 +4,42 @@
     <h2>Result</h2>
     <span class="verdict verdict-{{ r.verdict.value|lower }}">{{ r.verdict.value }}</span>
   </div>
-  {% for reason in r.reasons %}<p class="flag {{ 'alert' if r.verdict.value == 'REJECT' else 'info' }} small">{{ reason }}</p>{% endfor %}
+  {% set rc = {'REJECT': 'alert', 'REVIEW': 'warning'}.get(r.verdict.value, 'info') %}
+  {% for reason in r.reasons %}<p class="flag {{ rc }} small">{{ reason }}</p>{% endfor %}
   <div class="calc-out">
     <div><span>Bid total</span><b>{{ r.price_total|money }}</b></div>
     <div><span>Your cost</span><b>{{ r.cost_total|money }}</b></div>
     <div><span>Card fee</span><b>{{ r.card_fee|money }}</b></div>
     <div><span>Net profit</span><b class="{{ 'neg' if r.net_profit < r.required_profit else 'pos' }}">{{ r.net_profit|money }}</b></div>
     <div><span>Margin</span><b>{{ '%.1f'|format(r.margin_pct) }}%</b></div>
-    <div><span>Profit needed</span><b>{{ r.required_profit|money }}</b></div>
+    <div><span>Profit needed</span><b>{{ r.required_profit|money }}</b><span class="muted small">floor {{ '%g'|format(r.floor_pct) }}%</span></div>
   </div>
   <p class="small"><b>{{ r.acquisition_band or '—' }}</b> · goods {{ r.goods_cost|money }} · freight {{ r.freight_total|money }}{% if r.other_costs %} · other {{ r.other_costs|money }}{% endif %}</p>
   {% for w in r.warnings %}<p class="flag warning small">{{ w }}</p>{% endfor %}
 
   <h3>Quote sheet (CLIN order)</h3>
   <div class="table-wrap"><table>
-    <thead><tr><th>CLIN</th><th>Description</th><th>Qty</th><th>Unit</th><th>Markup</th><th>Your cost</th><th>Unit price</th><th>Extended</th></tr></thead>
+    <thead><tr><th>CLIN</th><th>Description</th><th>Qty</th><th>Unit</th><th>Markup</th><th>Your cost</th><th>Market low</th><th>Unit price</th><th>Extended</th><th>Margin</th></tr></thead>
     <tbody>{% for p in r.lines %}
       <tr><td>{{ p.clin or p.line_no }}</td><td>{{ p.description }}{% if p.part_number %} <span class="muted small">{{ p.part_number }}</span>{% endif %}</td>
       <td class="num">{{ '%g'|format(p.quantity) if p.quantity else '—' }}</td><td>{{ p.unit }}</td>
       <td class="num">{{ '%g'|format(p.markup_pct) }}%</td>
       <td class="num">{{ p.line_cost|money if p.line_cost is not none else '—' }}{% if p.freight_estimated %}<div class="muted small">freight est.</div>{% endif %}</td>
-      <td class="num"><b>{{ p.unit_price|money if p.unit_price is not none else '—' }}</b></td>
-      <td class="num">{{ p.line_total|money if p.line_total is not none else '—' }}</td></tr>
+      <td class="num">{{ p.market_unit_price|money if p.market_unit_price is not none else '—' }}</td>
+      <td class="num"><b>{{ p.unit_price|money if p.unit_price is not none else '—' }}</b>{% if p.price_basis == 'market' %}<div class="muted small">market −{{ '%g'|format(settings.market_undercut_pct) }}%{% if p.markup_unit_price is not none %} (markup {{ p.markup_unit_price|money }}){% endif %}</div>{% endif %}</td>
+      <td class="num">{{ p.line_total|money if p.line_total is not none else '—' }}</td>
+      <td class="num {{ 'neg' if p.margin_pct is not none and p.margin_pct < p.floor_pct else '' }}">{{ '%.1f'|format(p.margin_pct) ~ '%' if p.margin_pct is not none else '—' }}</td></tr>
     {% endfor %}</tbody>
-    <tfoot><tr><th colspan="7">Total</th><th class="num">{{ r.price_total|money }}</th></tr></tfoot>
+    <tfoot><tr><th colspan="8">Total</th><th class="num">{{ r.price_total|money }}</th><th class="num">{{ '%.1f'|format(r.margin_pct) }}%</th></tr></tfoot>
   </table></div>
   <div class="row">
     {% if r.verdict.value == 'PASS' %}
       <a class="button" href="/opportunities/{{ o.id }}/estimate/quote-sheet.csv">Download quote sheet (CSV)</a>
+    {% elif r.verdict.value == 'REVIEW' %}
+      <a class="button secondary" href="/opportunities/{{ o.id }}/estimate/quote-sheet.csv">Bid anyway: download quote sheet (CSV)</a>
+      <span class="small muted">Under the floor. Only if the buy is worth it to you.</span>
     {% else %}
-      <span class="small muted">The quote sheet unlocks when the estimate passes.</span>
+      <span class="small muted">The quote sheet unlocks when the estimate passes (or is flagged for review).</span>
     {% endif %}
   </div>
 </section>

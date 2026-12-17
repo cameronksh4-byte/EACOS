@@ -85,17 +85,30 @@ DEFAULT_EXCLUDE = (
 
 
 # Product types used by the fixed-rule estimator, with their default markup %.
-# Each can be changed in .env with MARKUP_<TYPE IN CAPITALS>, e.g. MARKUP_IT=12.
+# Each can be changed in .env with MARKUP_<TYPE IN CAPITALS>, e.g. MARKUP_IT=8.
+# Set from distributor margins and how small VA product buys are decided
+# (lowest acceptable price usually wins); retune after about 30 bids per type.
 PRODUCT_TYPE_MARKUPS: dict[str, float] = {
-    "janitorial": 18.0,
-    "paper_toiletries": 18.0,
-    "hvac_filters": 20.0,
-    "electrical_lighting": 15.0,
+    "janitorial": 12.0,
+    "paper_toiletries": 12.0,
+    "hvac_filters": 18.0,
+    "electrical_lighting": 12.0,
     "furniture": 12.0,
-    "general_mro": 18.0,
-    "medical": 15.0,
-    "it": 8.0,
+    "general_mro": 15.0,
+    "medical": 10.0,
+    "it": 6.0,
 }
+
+# Margin floor % by product type. Types not listed use MARGIN_FLOOR_PCT.
+# Change one in .env with MARGIN_FLOOR_<TYPE>, e.g. MARGIN_FLOOR_IT=4.
+PRODUCT_TYPE_FLOORS: dict[str, float] = {
+    "medical": 5.0,
+    "it": 5.0,
+}
+
+# Thin-margin types whose under-floor bids are flagged for your review
+# instead of rejected (REVIEW_TYPES in .env).
+DEFAULT_REVIEW_TYPES = "medical,it"
 
 
 class Settings(BaseModel):
@@ -143,7 +156,10 @@ class Settings(BaseModel):
 
     # --- Fixed-rule estimator -------------------------------------------
     markups: dict[str, float] = Field(default_factory=lambda: dict(PRODUCT_TYPE_MARKUPS))
-    margin_floor_pct: float = Field(10.0, ge=0, lt=100)
+    margin_floor_pct: float = Field(8.0, ge=0, lt=100)          # default floor for every type
+    margin_floors: dict[str, float] = Field(default_factory=lambda: dict(PRODUCT_TYPE_FLOORS))  # per-type floors
+    review_types: list[str] = Field(default_factory=lambda: DEFAULT_REVIEW_TYPES.split(","))
+    market_undercut_pct: float = Field(2.0, ge=0, lt=50)        # quote this % under the market low
     min_profit_dollars: float = Field(75.0, ge=0)
     freight_default_pct: float = Field(8.0, ge=0, le=100)
     freight_min_dollars: float = Field(25.0, ge=0)
@@ -198,6 +214,27 @@ class Settings(BaseModel):
             raise ValueError(f"Missing markups for product types: {sorted(missing)}")
         return value
 
+    @field_validator("margin_floors")
+    @classmethod
+    def _check_floors(cls, value: dict[str, float]) -> dict[str, float]:
+        bad = {k: v for k, v in value.items() if k not in PRODUCT_TYPE_MARKUPS or not 0 <= v < 100}
+        if bad:
+            raise ValueError(f"MARGIN_FLOOR_<TYPE> values must be 0-99 for a known product type: {bad}")
+        return value
+
+    @field_validator("review_types")
+    @classmethod
+    def _check_review_types(cls, value: list[str]) -> list[str]:
+        value = [v.strip().lower() for v in value if v.strip()]
+        bad = [v for v in value if v not in PRODUCT_TYPE_MARKUPS]
+        if bad:
+            raise ValueError(f"REVIEW_TYPES has unknown product types {bad}. Use: {', '.join(PRODUCT_TYPE_MARKUPS)}")
+        return value
+
+    def floor_for(self, product_type: str) -> float:
+        """Margin floor % for one product type (MARGIN_FLOOR_<TYPE>, else MARGIN_FLOOR_PCT)."""
+        return self.margin_floors.get(product_type, self.margin_floor_pct)
+
     @property
     def has_sam_key(self) -> bool:
         return bool(self.sam_api_key.strip())
@@ -217,6 +254,7 @@ def _path(name: str, default: Path) -> Path:
 
 def load_settings() -> Settings:
     """Build settings from the environment."""
+    floor_default = _float("MARGIN_FLOOR_PCT", 8.0)
     return Settings(
         sam_api_key=os.getenv("SAM_API_KEY", ""),
         sam_base_url=os.getenv("SAM_BASE_URL") or "https://api.sam.gov/opportunities/v2/search",
@@ -253,7 +291,11 @@ def load_settings() -> Settings:
         default_markup_pct=_float("DEFAULT_MARKUP_PCT", 18.0),
         default_card_fee_pct=_float("DEFAULT_CARD_FEE_PCT", 0.0),
         markups={k: _float(f"MARKUP_{k.upper()}", v) for k, v in PRODUCT_TYPE_MARKUPS.items()},
-        margin_floor_pct=_float("MARGIN_FLOOR_PCT", 10.0),
+        margin_floor_pct=floor_default,
+        margin_floors={k: _float(f"MARGIN_FLOOR_{k.upper()}", PRODUCT_TYPE_FLOORS.get(k, floor_default))
+                       for k in PRODUCT_TYPE_MARKUPS},
+        review_types=_csv("REVIEW_TYPES", DEFAULT_REVIEW_TYPES),
+        market_undercut_pct=_float("MARKET_UNDERCUT_PCT", 2.0),
         min_profit_dollars=_float("MIN_PROFIT_DOLLARS", 75.0),
         freight_default_pct=_float("FREIGHT_DEFAULT_PCT", 8.0),
         freight_min_dollars=_float("FREIGHT_MIN_DOLLARS", 25.0),

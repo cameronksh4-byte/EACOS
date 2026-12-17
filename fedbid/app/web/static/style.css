@@ -132,7 +132,8 @@ pre.email { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .verdict { font-weight: 800; letter-spacing: .04em; padding: 4px 14px; border-radius: 999px; font-size: 1rem; }
 .verdict-pass { background: var(--ok-bg); color: var(--ok); }
 .verdict-reject { background: var(--alert-bg); color: var(--alert); }
-.verdict-incomplete { background: var(--warn-bg); color: var(--warn); }
+.verdict-incomplete { background: var(--info-bg); color: var(--info); }
+.verdict-review { background: var(--warn-bg); color: var(--warn); }
 .est-lines input { width: 100%; min-width: 4.5rem; }
 .est-lines input.wide-input { min-width: 14rem; }
 .est-lines select { min-width: 11rem; }

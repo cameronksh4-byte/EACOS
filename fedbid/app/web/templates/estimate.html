@@ -7,17 +7,24 @@
     <h1>Estimate</h1>
     <span class="small muted">{{ o.solicitation_number or o.notice_id }} · respond by {{ due(o.response_deadline) }} · deliver to {{ [o.pop_city, o.pop_state, o.pop_zip]|select|join(', ') or '—' }}</span>
   </div>
-  <p class="small muted">Enter the supplier's cost per line (and freight if you have a quote). Prices are set by fixed rules:
-    markup by product type, freight {{ '%g'|format(settings.freight_default_pct) }}% (min {{ settings.freight_min_dollars|money }}) when not quoted,
-    a {{ '%g'|format(settings.card_fee_pct) }}% card fee on bids up to {{ settings.micro_purchase_threshold|money }},
-    and a floor of {{ '%g'|format(settings.margin_floor_pct) }}% margin and {{ settings.min_profit_dollars|money }} profit. Changes save when you leave a field.</p>
+  <p class="small muted">Enter the supplier's cost per line, freight if you have a quote, and the market low: the lowest delivered price
+    a buyer can see for the same part (GSA Advantage, the distributor's site, Amazon Business). Prices are set by fixed rules:
+    markup by product type; {{ '%g'|format(settings.market_undercut_pct) }}% under the market low when you enter one (always on bids up to
+    {{ settings.micro_purchase_threshold|money }}, and whenever it is lower than the markup price above that);
+    freight {{ '%g'|format(settings.freight_default_pct) }}% (min {{ settings.freight_min_dollars|money }}) when not quoted;
+    a {{ '%g'|format(settings.card_fee_pct) }}% card fee on bids up to {{ settings.micro_purchase_threshold|money }};
+    {% set special = [] %}{% for k, v in settings.margin_floors|dictsort %}{% if v != settings.margin_floor_pct %}{% set _ = special.append(PRODUCT_TYPE_LABEL[k] ~ ' ' ~ ('%g'|format(v)) ~ '%') %}{% endif %}{% endfor %}
+    and a floor of {{ '%g'|format(settings.margin_floor_pct) }}% margin{% if special %} ({{ special|join(', ') }}){% endif %}
+    and {{ settings.min_profit_dollars|money }} profit after freight and fees.
+    {% if settings.review_types %}Under the floor on {% for t in settings.review_types %}{{ PRODUCT_TYPE_LABEL[t] }}{% if not loop.last %} or {% endif %}{% endfor %} lines is flagged for your review, not blocked.{% endif %}
+    Changes save when you leave a field.</p>
   {% for c in conflicts %}<p class="flag warning small">{{ c }}</p>{% endfor %}
 </section>
 
 <form id="est" class="card" hx-post="/opportunities/{{ o.id }}/estimate" hx-target="#est-result" hx-swap="outerHTML" hx-trigger="change, submit">
   <h2>Lines</h2>
   <div class="table-wrap"><table class="est-lines">
-    <thead><tr><th>#</th><th>CLIN</th><th>Description</th><th>Part #</th><th>Qty</th><th>Unit</th><th>Product type</th><th>Supplier</th><th>Supplier cost / unit</th><th>Freight (quoted)</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>CLIN</th><th>Description</th><th>Part #</th><th>Qty</th><th>Unit</th><th>Product type</th><th>Supplier</th><th>Supplier cost / unit</th><th>Freight (quoted)</th><th>Market low / unit</th><th></th></tr></thead>
     <tbody>
     {% for l in est.lines %}{% set p = 'l' ~ l.id ~ '_' %}
       <tr>
@@ -33,6 +40,7 @@
         <td><input name="{{ p }}supplier" value="{{ l.supplier }}" size="10" aria-label="Supplier line {{ l.line_no }}"></td>
         <td><input name="{{ p }}supplier_unit_cost" value="{{ '%.2f'|format(l.supplier_unit_cost) if l.supplier_unit_cost is not none else '' }}" size="8" inputmode="decimal" placeholder="$" aria-label="Supplier cost line {{ l.line_no }}"></td>
         <td><input name="{{ p }}freight" value="{{ '%.2f'|format(l.freight) if l.freight is not none else '' }}" size="7" inputmode="decimal" placeholder="auto" aria-label="Freight line {{ l.line_no }}"></td>
+        <td><input name="{{ p }}market_unit_price" value="{{ '%.2f'|format(l.market_unit_price) if l.market_unit_price is not none else '' }}" size="8" inputmode="decimal" placeholder="$" aria-label="Market low line {{ l.line_no }}" title="Lowest delivered price for the same part on GSA Advantage, the distributor's site or Amazon Business"></td>
         <td><button type="submit" class="link" form="del-{{ l.id }}" aria-label="Delete line {{ l.line_no }}">Delete</button></td>
       </tr>
     {% endfor %}

@@ -295,7 +295,11 @@ def list_opportunities(
 
 
 class BidRejected(Exception):
-    """Raised when a bid whose estimate fails the margin floor is moved to Quoted or Submitted."""
+    """Raised when a bid whose estimate is REJECT or INCOMPLETE is moved to Quoted or Submitted.
+
+    REVIEW (under the floor on a thin-margin type such as medical or IT) is allowed through:
+    it is your call.
+    """
 
 
 GATED_STATUSES = {BidStatus.QUOTED, BidStatus.SUBMITTED}
@@ -310,7 +314,7 @@ def set_status(conn: sqlite3.Connection, opp_id: int, status: BidStatus, note: s
         return True
     if status in GATED_STATUSES:
         estimate = get_estimate(conn, opp_id, settings)
-        if estimate is not None and estimate.result.verdict is not Verdict.PASS:
+        if estimate is not None and estimate.result.verdict not in (Verdict.PASS, Verdict.REVIEW):
             detail = " ".join(estimate.result.reasons[:2])
             raise BidRejected(
                 f"Can't move to {status.value}: the estimate is {estimate.result.verdict.value}. {detail}".strip()

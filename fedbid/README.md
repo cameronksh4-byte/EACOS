@@ -143,24 +143,37 @@ worked out by fixed rules, the same way every time:
    - Freight: a quoted freight total is split across lines by cost. A per-line freight overrides it.
      With neither, freight is `FREIGHT_DEFAULT_PCT` of goods (default 8%), at least
      `FREIGHT_MIN_DOLLARS` ($25), and the page says it is an estimate.
-2. **Markup** by product type (`MARKUP_<TYPE>` in `.env`): janitorial 18%, paper and toiletries 18%,
-   HVAC filters 20%, electrical and lighting 15%, furniture 12%, general MRO 18%, medical 15%, IT 8%.
-3. **Card fee.** If the bid is at or under the micro-purchase threshold, the price is grossed up by
+2. **Markup** by product type (`MARKUP_<TYPE>` in `.env`): janitorial 12%, paper and toiletries 12%,
+   HVAC filters 18%, electrical and lighting 12%, furniture 12%, general MRO 15%, medical 10%, IT 6%.
+3. **Market low.** Type the lowest price you can see for the item (GSA Advantage, Grainger, Amazon
+   Business) in **Market low / unit**. The target is `MARKET_UNDERCUT_PCT` (2%) under it.
+   - Micro-purchase (at or under $15,000): the line is priced at the target, even when that is above
+     the markup price, so a cheap source keeps the extra margin.
+   - Above $15,000 (competitive RFQ): the line is priced at the lower of the markup price and the target.
+   - With no market low, the markup price is used and the page reminds you to look one up.
+4. **Card fee.** If the bid is at or under the micro-purchase threshold, the price is grossed up by
    `CARD_FEE_PCT` (3%) to cover the government purchase-card fee.
-4. **Unit prices round up** to the cent, never down.
-5. **Verdict.**
-   - **PASS:** margin at least `MARGIN_FLOOR_PCT` (10%) and net profit at least
-     `MIN_PROFIT_DOLLARS` ($75).
-   - **REJECT:** below either one. The page shows how much the supplier cost must drop, or the
-     lowest bid total that would pass.
+5. **Unit prices round up** to the cent, never down (market-based prices round down, so they stay under).
+6. **Verdict.** The floor is `MARGIN_FLOOR_PCT` (8%), or `MARGIN_FLOOR_<TYPE>` for a type (medical
+   and IT 5%), weighted by each line's share of the bid, and net profit must be at least
+   `MIN_PROFIT_DOLLARS` ($75).
+   - **PASS:** clears both.
+   - **REVIEW:** misses one, but every line that misses is a `REVIEW_TYPES` type (medical, IT) and
+     the bid still makes money. Nothing is blocked; the page says why it was flagged so you decide.
+   - **REJECT:** misses one on any other type, or loses money (always). The page shows how much the
+     supplier cost must drop, or the lowest bid total that would pass.
    - **INCOMPLETE:** a line has no quantity or no supplier cost.
 
-Only a PASS unlocks the **quote sheet** (CSV in CLIN order), and an opportunity with a failing
-estimate can't be moved to Quoted or Submitted. Opportunities with no estimate can still be moved.
+PASS and REVIEW unlock the **quote sheet** (CSV in CLIN order) and let the opportunity move to
+Quoted or Submitted. A REJECT or INCOMPLETE estimate blocks both. Opportunities with no estimate can
+still be moved.
 
-Because markup is fixed per type, each type has a set margin, about m(1−fee)/(1+m). IT at 8% comes
-out near 7%, under the 10% floor, so every IT bid is rejected until you raise `MARKUP_IT` (12% works)
-or drop IT bids. The Estimate page warns about this.
+Because markup is fixed per type, each type has a set margin, about m(1−fee)/(1+m). With the default
+markups every type clears its floor even with the 3% card fee (IT 6% gives about 5.5%). If you lower
+a markup below its floor, the Estimate page warns you.
+
+Other warnings: AbilityOne for janitorial and paper items (check the Procurement List first), and
+furniture freight (usually over 8%, so get a freight quote).
 
 From the terminal (line numbers are the `#` column):
 
@@ -168,10 +181,11 @@ From the terminal (line numbers are the `#` column):
 python main.py estimate 12                       # show the estimate (created from the notice if new)
 python main.py estimate 12 --cost 1=4.85 --qty 1=40 --type 1=janitorial
 python main.py estimate 12 --freight 2=18 --freight-total 60   # per-line freight / quoted total (-1 clears)
-python main.py estimate 12 --csv quote.csv       # writes the quote sheet only if the verdict is PASS
+python main.py estimate 12 --market 1=14.99       # market low per unit for line 1 (1= clears it)
+python main.py estimate 12 --csv quote.csv       # writes the quote sheet if the verdict is PASS or REVIEW
 ```
 
-The command exits 0 on PASS and 3 otherwise, so scripts can tell.
+The command exits 0 on PASS, 4 on REVIEW and 3 on REJECT or INCOMPLETE, so scripts can tell.
 
 The API docs are at `http://127.0.0.1:8000/docs`. Every page action also has a JSON endpoint under
 `/api`.
@@ -208,7 +222,8 @@ doesn't scan a second time.
 | `MIN_RELEVANCE_SCORE` | Raise it for fewer, better matches. SDVOSB set-asides score highest. |
 | `SAM_SET_ASIDES` | For example `SDVOSBC,SDVOSBS` to search only those. Each code costs a call per scan. |
 | `DEFAULT_MARKUP_PCT`, `DEFAULT_CARD_FEE_PCT` | Calculator defaults. 12–25% is typical on micro-purchases. |
-| `MARKUP_<TYPE>`, `MARGIN_FLOOR_PCT`, `MIN_PROFIT_DOLLARS` | Estimator rules: markup per product type, and the floor a bid must clear. |
+| `MARKUP_<TYPE>`, `MARGIN_FLOOR_PCT`, `MARGIN_FLOOR_<TYPE>`, `MIN_PROFIT_DOLLARS` | Estimator rules: markup per product type, and the floor a bid must clear. |
+| `MARKET_UNDERCUT_PCT`, `REVIEW_TYPES` | Quote this % under the market low; types flagged REVIEW instead of rejected. |
 | `FREIGHT_DEFAULT_PCT`, `FREIGHT_MIN_DOLLARS`, `CARD_FEE_PCT` | Estimator freight when none is quoted, and the purchase-card fee. |
 | `MICRO_PURCHASE_THRESHOLD`, `SIMPLIFIED_ACQUISITION_THRESHOLD` | $15,000 and $350,000 (FAR thresholds effective Oct 1, 2025). |
 | `SCHEDULE_TIME`, `TIMEZONE` | When the morning scan runs. |

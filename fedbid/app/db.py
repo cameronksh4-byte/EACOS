@@ -202,6 +202,64 @@ MIGRATIONS: list[str] = [
 
     CREATE INDEX idx_estimate_lines_estimate ON estimate_lines (estimate_id, line_no);
     """,
+    # 3 — REVIEW verdict and a market-low price per line. SQLite can't change a
+    # CHECK constraint, so both tables are rebuilt. Lines are copied into a new
+    # table that points at the new estimates table before the old ones are
+    # dropped, so the ON DELETE CASCADE never fires on your data.
+    f"""
+    CREATE TABLE estimates_v3 (
+        id INTEGER PRIMARY KEY,
+        opportunity_id INTEGER NOT NULL UNIQUE REFERENCES opportunities(id) ON DELETE CASCADE,
+        freight_quoted REAL CHECK (freight_quoted IS NULL OR freight_quoted >= 0),
+        other_costs REAL NOT NULL DEFAULT 0 CHECK (other_costs >= 0),
+        notes TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT 'INCOMPLETE' CHECK (verdict IN ('PASS', 'REVIEW', 'REJECT', 'INCOMPLETE')),
+        price_total REAL NOT NULL DEFAULT 0,
+        cost_total REAL NOT NULL DEFAULT 0,
+        net_profit REAL NOT NULL DEFAULT 0,
+        margin_pct REAL NOT NULL DEFAULT 0,
+        result_json TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    ){_STRICT};
+
+    INSERT INTO estimates_v3 (id, opportunity_id, freight_quoted, other_costs, notes, verdict, price_total,
+        cost_total, net_profit, margin_pct, result_json, created_at, updated_at)
+    SELECT id, opportunity_id, freight_quoted, other_costs, notes, verdict, price_total,
+        cost_total, net_profit, margin_pct, result_json, created_at, updated_at FROM estimates;
+
+    CREATE TABLE estimate_lines_v3 (
+        id INTEGER PRIMARY KEY,
+        estimate_id INTEGER NOT NULL REFERENCES estimates_v3(id) ON DELETE CASCADE,
+        line_no INTEGER NOT NULL,
+        clin TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        part_number TEXT NOT NULL DEFAULT '',
+        nsn TEXT NOT NULL DEFAULT '',
+        brand TEXT NOT NULL DEFAULT '',
+        quantity REAL CHECK (quantity IS NULL OR quantity > 0),
+        unit TEXT NOT NULL DEFAULT 'EA',
+        product_type TEXT NOT NULL,
+        supplier TEXT NOT NULL DEFAULT '',
+        supplier_unit_cost REAL CHECK (supplier_unit_cost IS NULL OR supplier_unit_cost >= 0),
+        freight REAL CHECK (freight IS NULL OR freight >= 0),
+        market_unit_price REAL CHECK (market_unit_price IS NULL OR market_unit_price >= 0),
+        unit_price REAL,
+        line_total REAL
+    ){_STRICT};
+
+    INSERT INTO estimate_lines_v3 (id, estimate_id, line_no, clin, description, part_number, nsn, brand,
+        quantity, unit, product_type, supplier, supplier_unit_cost, freight, unit_price, line_total)
+    SELECT id, estimate_id, line_no, clin, description, part_number, nsn, brand,
+        quantity, unit, product_type, supplier, supplier_unit_cost, freight, unit_price, line_total
+    FROM estimate_lines;
+
+    DROP TABLE estimate_lines;
+    DROP TABLE estimates;
+    ALTER TABLE estimates_v3 RENAME TO estimates;
+    ALTER TABLE estimate_lines_v3 RENAME TO estimate_lines;
+    CREATE INDEX idx_estimate_lines_estimate ON estimate_lines (estimate_id, line_no);
+    """,
 ]
 
 
