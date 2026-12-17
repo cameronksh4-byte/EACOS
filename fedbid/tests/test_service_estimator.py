@@ -122,7 +122,7 @@ def test_price_to_beat_lowers_price_and_can_flag_review(settings):
     rules = _price(lines, settings, wage_rule=WageRule.NONE).rules_base_price  # ~ 10,800 * 1.12
     r = _price(lines, settings, wage_rule=WageRule.NONE, price_to_beat=12_000)
     assert r.price_basis == "price_to_beat"
-    assert r.base_price == pytest.approx(12_000 * 0.98)
+    assert r.base_price == pytest.approx(12_000 * 0.99)
     assert r.base_price < rules
     assert r.verdict == Verdict.REVIEW
     assert r.min_passing_base_price and r.min_passing_base_price > r.base_price

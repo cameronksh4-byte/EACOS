@@ -159,7 +159,7 @@ class Settings(BaseModel):
     margin_floor_pct: float = Field(8.0, ge=0, lt=100)          # default floor for every type
     margin_floors: dict[str, float] = Field(default_factory=lambda: dict(PRODUCT_TYPE_FLOORS))  # per-type floors
     review_types: list[str] = Field(default_factory=lambda: DEFAULT_REVIEW_TYPES.split(","))
-    market_undercut_pct: float = Field(2.0, ge=0, lt=50)        # quote this % under the market low
+    market_undercut_pct: float = Field(1.0, ge=0, lt=50)        # quote this % under the market low
     min_profit_dollars: float = Field(75.0, ge=0)
     freight_default_pct: float = Field(8.0, ge=0, le=100)
     freight_min_dollars: float = Field(25.0, ge=0)
@@ -306,7 +306,7 @@ def load_settings() -> Settings:
         margin_floors={k: _float(f"MARGIN_FLOOR_{k.upper()}", PRODUCT_TYPE_FLOORS.get(k, floor_default))
                        for k in PRODUCT_TYPE_MARKUPS},
         review_types=_csv("REVIEW_TYPES", DEFAULT_REVIEW_TYPES),
-        market_undercut_pct=_float("MARKET_UNDERCUT_PCT", 2.0),
+        market_undercut_pct=_float("MARKET_UNDERCUT_PCT", 1.0),
         min_profit_dollars=_float("MIN_PROFIT_DOLLARS", 75.0),
         freight_default_pct=_float("FREIGHT_DEFAULT_PCT", 8.0),
         freight_min_dollars=_float("FREIGHT_MIN_DOLLARS", 25.0),

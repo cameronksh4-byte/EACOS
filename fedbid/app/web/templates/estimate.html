@@ -40,7 +40,7 @@
         <td><input name="{{ p }}supplier" value="{{ l.supplier }}" size="10" aria-label="Supplier line {{ l.line_no }}"></td>
         <td><input name="{{ p }}supplier_unit_cost" value="{{ '%.2f'|format(l.supplier_unit_cost) if l.supplier_unit_cost is not none else '' }}" size="8" inputmode="decimal" placeholder="$" aria-label="Supplier cost line {{ l.line_no }}"></td>
         <td><input name="{{ p }}freight" value="{{ '%.2f'|format(l.freight) if l.freight is not none else '' }}" size="7" inputmode="decimal" placeholder="auto" aria-label="Freight line {{ l.line_no }}"></td>
-        <td><input name="{{ p }}market_unit_price" value="{{ '%.2f'|format(l.market_unit_price) if l.market_unit_price is not none else '' }}" size="8" inputmode="decimal" placeholder="$" aria-label="Market low line {{ l.line_no }}" title="Lowest delivered price for the same part on GSA Advantage, the distributor's site or Amazon Business"></td>
+        <td><input name="{{ p }}market_unit_price" value="{{ '%.2f'|format(l.market_unit_price) if l.market_unit_price is not none else '' }}" size="8" inputmode="decimal" placeholder="$" aria-label="Market low line {{ l.line_no }}" title="Lowest delivered price the buyer can see for the same part: GSA Advantage, the distributor's web price, Amazon Business, or a public past award price"></td>
         <td><button type="submit" class="link" form="del-{{ l.id }}" aria-label="Delete line {{ l.line_no }}">Delete</button></td>
       </tr>
     {% endfor %}

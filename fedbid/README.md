@@ -146,7 +146,8 @@ worked out by fixed rules, the same way every time:
 2. **Markup** by product type (`MARKUP_<TYPE>` in `.env`): janitorial 12%, paper and toiletries 12%,
    HVAC filters 18%, electrical and lighting 12%, furniture 12%, general MRO 15%, medical 10%, IT 6%.
 3. **Market low.** Type the lowest price you can see for the item (GSA Advantage, Grainger, Amazon
-   Business) in **Market low / unit**. The target is `MARKET_UNDERCUT_PCT` (2%) under it.
+   Business, or a public past award price for the same item) in **Market low / unit**. The target is
+   `MARKET_UNDERCUT_PCT` (1%) under it.
    - Micro-purchase (at or under $15,000): the line is priced at the target, even when that is above
      the markup price, so a cheap source keeps the extra margin.
    - Above $15,000 (competitive RFQ): the line is priced at the lower of the markup price and the target.
@@ -216,7 +217,7 @@ The fixed rules:
 | Profit | 12% of total cost, so the margin is about 10.7% |
 | Bond | construction with a contract total (all years) of $150,000 or more adds a 2.5% bond premium, priced so the margin stays the same |
 | Option years | each year is the base year plus 3% compounding |
-| Price to beat | if 2% under it is below the rules price, the bid is priced there instead |
+| Price to beat | if `MARKET_UNDERCUT_PCT` (1%) under it is below the rules price, the bid is priced there instead |
 
 Verdicts:
 - **PASS:** profit is at least 10% of the contract and at least `MIN_PROFIT_DOLLARS`.

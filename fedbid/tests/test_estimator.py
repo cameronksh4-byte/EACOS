@@ -97,26 +97,26 @@ def test_low_markup_flags_review_types_and_rejects_others(settings):
 
 # --------------------------------------------------------------------------- market-low pricing
 
-def test_micro_purchase_prices_two_percent_under_market(settings):
-    # Markup price would be about $11.55; the market low is $20, so quote $19.60 and keep the margin.
+def test_micro_purchase_prices_one_percent_under_market(settings):
+    # Markup price would be about $11.55; the market low is $20, so quote $19.80 and keep the margin.
     r = _price([_line(10.0, 100, freight=0.0, market_unit_price=20.0)], settings)
     p = r.lines[0]
-    assert p.price_basis == "market" and p.unit_price == 19.60
+    assert p.price_basis == "market" and p.unit_price == 19.80
     assert p.market_unit_price == 20.0 and p.markup_unit_price < p.unit_price
     assert r.verdict == Verdict.PASS
-    assert any("2% under" in w for w in r.warnings)
+    assert any("1% under" in w for w in r.warnings)
 
 
 def test_competitive_rfq_uses_lower_of_markup_and_market(settings):
     markup = _price([_line(100.0, 200, freight=0.0, market_unit_price=200.0)], settings)
     assert markup.lines[0].price_basis == "markup" and markup.lines[0].unit_price == 112.00
     market = _price([_line(100.0, 200, freight=0.0, market_unit_price=111.0)], settings)
-    assert market.lines[0].price_basis == "market" and market.lines[0].unit_price == 108.78
+    assert market.lines[0].price_basis == "market" and market.lines[0].unit_price == 109.89
     assert market.verdict == Verdict.PASS and market.card_fee == 0
 
 
 def test_market_under_floor_review_for_it(settings):
-    # $20K of IT gear; market low $520 -> quote $509.60: profitable but under the 5% floor.
+    # $20K of IT gear; market low $520 -> quote $514.80: profitable but under the 5% floor.
     r = _price([_line(500.0, 40, ProductType.IT, freight=0.0, market_unit_price=520.0)], settings)
     assert r.verdict == Verdict.REVIEW
     assert r.net_profit > 75 and r.margin_pct < 5
@@ -288,7 +288,7 @@ def test_cli_market_flag_review_exit_code(settings, monkeypatch, capsys):
                                       "--type", "1=it", "--freight", "1=0", "--market", "1=$520"])
     assert main.main() == 4
     out = capsys.readouterr().out
-    assert "REVIEW" in out and "509.60*" in out
+    assert "REVIEW" in out and "514.80*" in out
     monkeypatch.setattr(sys, "argv", ["main.py", "estimate", str(opp_id), "--market", "1=abc"])
     assert main.main() == 2
 
