@@ -22,7 +22,8 @@
     </ul>
   </div>
   <p class="row">
-    {% if o.ui_link %}<a class="button" href="{{ o.ui_link }}" target="_blank" rel="noopener">Open on SAM.gov</a>{% endif %}
+    <a class="button" href="/opportunities/{{ o.id }}/estimate">Estimate{% if estimate %} · {{ estimate.verdict }} {{ estimate.price_total|money }}{% endif %}</a>
+    {% if o.ui_link %}<a class="button secondary" href="{{ o.ui_link }}" target="_blank" rel="noopener">Open on SAM.gov</a>{% endif %}
     {% for c in o.contacts %}{% if c.email %}<a class="button secondary" href="mailto:{{ c.email }}">Email {{ c.name or c.email }}</a>{% endif %}{% endfor %}
   </p>
 </section>

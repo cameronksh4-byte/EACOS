@@ -1,4 +1,5 @@
 <div id="status-box">
+  {% if error %}<p class="flag alert small">{{ error }}</p>{% endif %}
   <form class="row" hx-post="/opportunities/{{ opp_id }}/status" hx-target="#status-box" hx-swap="outerHTML">
     <select name="status" aria-label="Status">{% for s in STATUS_VALUES %}<option {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
     <input name="note" placeholder="optional note" aria-label="Status note">

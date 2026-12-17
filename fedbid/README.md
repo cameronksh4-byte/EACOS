@@ -121,6 +121,7 @@ python main.py brief            # rebuild today's briefing
 python main.py daily            # scan + brief once, then exit (for cron/Task Scheduler)
 python main.py schedule         # no dashboard, just the morning scan
 python main.py quota            # SAM.gov calls used today
+python main.py estimate 12 --cost 1=4.85 --cost 2=31.20   # price opportunity 12 by the fixed rules
 ```
 
 On the dashboard, open an opportunity to work it. The page has:
@@ -131,6 +132,46 @@ On the dashboard, open an opportunity to work it. The page has:
 - **Pricing and margin:** enter the distributor's unit cost, quantity, shipping and markup. You see the
   unit price, quote total, net profit, margin and break-even price as you type, then **Save quote**.
 - **Status and notes:** move the opportunity through the pipeline. Each change is logged with the date.
+
+### Estimate: fixed pricing rules
+
+Open an opportunity and click **Estimate**. The line items found in the notice are filled in; check
+them against the solicitation's schedule, then type each line's supplier unit cost. The price is
+worked out by fixed rules, the same way every time:
+
+1. **Cost** = supplier unit cost × quantity, plus freight, plus any other costs.
+   - Freight: a quoted freight total is split across lines by cost. A per-line freight overrides it.
+     With neither, freight is `FREIGHT_DEFAULT_PCT` of goods (default 8%), at least
+     `FREIGHT_MIN_DOLLARS` ($25), and the page says it is an estimate.
+2. **Markup** by product type (`MARKUP_<TYPE>` in `.env`): janitorial 18%, paper and toiletries 18%,
+   HVAC filters 20%, electrical and lighting 15%, furniture 12%, general MRO 18%, medical 15%, IT 8%.
+3. **Card fee.** If the bid is at or under the micro-purchase threshold, the price is grossed up by
+   `CARD_FEE_PCT` (3%) to cover the government purchase-card fee.
+4. **Unit prices round up** to the cent, never down.
+5. **Verdict.**
+   - **PASS:** margin at least `MARGIN_FLOOR_PCT` (10%) and net profit at least
+     `MIN_PROFIT_DOLLARS` ($75).
+   - **REJECT:** below either one. The page shows how much the supplier cost must drop, or the
+     lowest bid total that would pass.
+   - **INCOMPLETE:** a line has no quantity or no supplier cost.
+
+Only a PASS unlocks the **quote sheet** (CSV in CLIN order), and an opportunity with a failing
+estimate can't be moved to Quoted or Submitted. Opportunities with no estimate can still be moved.
+
+Because markup is fixed per type, each type has a set margin, about m(1−fee)/(1+m). IT at 8% comes
+out near 7%, under the 10% floor, so every IT bid is rejected until you raise `MARKUP_IT` (12% works)
+or drop IT bids. The Estimate page warns about this.
+
+From the terminal (line numbers are the `#` column):
+
+```bash
+python main.py estimate 12                       # show the estimate (created from the notice if new)
+python main.py estimate 12 --cost 1=4.85 --qty 1=40 --type 1=janitorial
+python main.py estimate 12 --freight 2=18 --freight-total 60   # per-line freight / quoted total (-1 clears)
+python main.py estimate 12 --csv quote.csv       # writes the quote sheet only if the verdict is PASS
+```
+
+The command exits 0 on PASS and 3 otherwise, so scripts can tell.
 
 The API docs are at `http://127.0.0.1:8000/docs`. Every page action also has a JSON endpoint under
 `/api`.
@@ -167,6 +208,8 @@ doesn't scan a second time.
 | `MIN_RELEVANCE_SCORE` | Raise it for fewer, better matches. SDVOSB set-asides score highest. |
 | `SAM_SET_ASIDES` | For example `SDVOSBC,SDVOSBS` to search only those. Each code costs a call per scan. |
 | `DEFAULT_MARKUP_PCT`, `DEFAULT_CARD_FEE_PCT` | Calculator defaults. 12–25% is typical on micro-purchases. |
+| `MARKUP_<TYPE>`, `MARGIN_FLOOR_PCT`, `MIN_PROFIT_DOLLARS` | Estimator rules: markup per product type, and the floor a bid must clear. |
+| `FREIGHT_DEFAULT_PCT`, `FREIGHT_MIN_DOLLARS`, `CARD_FEE_PCT` | Estimator freight when none is quoted, and the purchase-card fee. |
 | `MICRO_PURCHASE_THRESHOLD`, `SIMPLIFIED_ACQUISITION_THRESHOLD` | $15,000 and $350,000 (FAR thresholds effective Oct 1, 2025). |
 | `SCHEDULE_TIME`, `TIMEZONE` | When the morning scan runs. |
 
@@ -201,7 +244,7 @@ reseller must normally supply a product made by a small business in the U.S.
 ## 7. Project layout
 
 ```
-main.py                     CLI (scan, brief, serve, daily, schedule, init-db, quota, purge-mock)
+main.py                     CLI (scan, brief, serve, daily, schedule, estimate, init-db, quota, purge-mock)
 app/config.py               settings from .env (Pydantic)
 app/schemas.py              Pydantic models for every record and API payload
 app/db.py                   SQLite connection + numbered migrations (STRICT tables)
@@ -212,6 +255,7 @@ app/clients/mock_data.py    sample notices and award history for --mock/--offlin
 app/services/filters.py     NAICS/PSC/keyword relevance scoring
 app/services/sourcing_engine.py    line items, NMR flags, distributor ranking
 app/services/pricing.py     margin calculator
+app/services/estimator.py   fixed-rule estimator: markups, freight, card fee, margin floor, quote sheet
 app/services/scanner.py     the scan pipeline
 app/services/daily_brief.py Markdown/HTML briefing + RFQ email
 app/services/scheduler.py   APScheduler morning job

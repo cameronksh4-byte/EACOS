@@ -84,6 +84,20 @@ DEFAULT_EXCLUDE = (
 )
 
 
+# Product types used by the fixed-rule estimator, with their default markup %.
+# Each can be changed in .env with MARKUP_<TYPE IN CAPITALS>, e.g. MARKUP_IT=12.
+PRODUCT_TYPE_MARKUPS: dict[str, float] = {
+    "janitorial": 18.0,
+    "paper_toiletries": 18.0,
+    "hvac_filters": 20.0,
+    "electrical_lighting": 15.0,
+    "furniture": 12.0,
+    "general_mro": 18.0,
+    "medical": 15.0,
+    "it": 8.0,
+}
+
+
 class Settings(BaseModel):
     """Validated runtime settings."""
 
@@ -127,6 +141,14 @@ class Settings(BaseModel):
     default_markup_pct: float = Field(18.0, ge=0, le=500)
     default_card_fee_pct: float = Field(0.0, ge=0, le=10)
 
+    # --- Fixed-rule estimator -------------------------------------------
+    markups: dict[str, float] = Field(default_factory=lambda: dict(PRODUCT_TYPE_MARKUPS))
+    margin_floor_pct: float = Field(10.0, ge=0, lt=100)
+    min_profit_dollars: float = Field(75.0, ge=0)
+    freight_default_pct: float = Field(8.0, ge=0, le=100)
+    freight_min_dollars: float = Field(25.0, ge=0)
+    card_fee_pct: float = Field(3.0, ge=0, lt=50)  # added to bids at or under the micro-purchase threshold
+
     # --- Briefing & scheduler -------------------------------------------
     brief_window_hours: int = Field(48, ge=1)
     brief_max_items: int = Field(15, ge=1)
@@ -163,6 +185,17 @@ class Settings(BaseModel):
         bad = [v for v in value if v not in allowed]
         if bad:
             raise ValueError(f"Unknown SAM ptype codes: {bad}. Allowed: {sorted(allowed)}")
+        return value
+
+    @field_validator("markups")
+    @classmethod
+    def _check_markups(cls, value: dict[str, float]) -> dict[str, float]:
+        bad = {k: v for k, v in value.items() if not 0 <= v <= 500}
+        if bad:
+            raise ValueError(f"MARKUP_* values must be between 0 and 500: {bad}")
+        missing = set(PRODUCT_TYPE_MARKUPS) - set(value)
+        if missing:
+            raise ValueError(f"Missing markups for product types: {sorted(missing)}")
         return value
 
     @property
@@ -219,6 +252,12 @@ def load_settings() -> Settings:
         simplified_acquisition_threshold=_float("SIMPLIFIED_ACQUISITION_THRESHOLD", 350_000.0),
         default_markup_pct=_float("DEFAULT_MARKUP_PCT", 18.0),
         default_card_fee_pct=_float("DEFAULT_CARD_FEE_PCT", 0.0),
+        markups={k: _float(f"MARKUP_{k.upper()}", v) for k, v in PRODUCT_TYPE_MARKUPS.items()},
+        margin_floor_pct=_float("MARGIN_FLOOR_PCT", 10.0),
+        min_profit_dollars=_float("MIN_PROFIT_DOLLARS", 75.0),
+        freight_default_pct=_float("FREIGHT_DEFAULT_PCT", 8.0),
+        freight_min_dollars=_float("FREIGHT_MIN_DOLLARS", 25.0),
+        card_fee_pct=_float("CARD_FEE_PCT", 3.0),
         brief_window_hours=_int("BRIEF_WINDOW_HOURS", 48),
         brief_max_items=_int("BRIEF_MAX_ITEMS", 15),
         schedule_time=os.getenv("SCHEDULE_TIME") or "06:30",

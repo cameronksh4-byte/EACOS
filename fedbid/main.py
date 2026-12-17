@@ -5,6 +5,8 @@
     python main.py serve [--host 127.0.0.1] [--port 8000] [--no-scheduler]
     python main.py daily [--mock]          # scan + brief once (for cron / Task Scheduler)
     python main.py schedule                # stay running and scan every morning
+    python main.py estimate ID [--cost 1=12.50] [--freight 1=20] [--freight-total 45]
+                              [--qty 1=10] [--type 1=hvac_filters] [--csv FILE]
     python main.py init-db | quota | purge-mock
 """
 from __future__ import annotations
@@ -95,6 +97,104 @@ def cmd_schedule(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pairs(values: list[str] | None, name: str) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for raw in values or []:
+        line, sep, value = raw.partition("=")
+        if not sep or not line.strip().isdigit():
+            raise ValueError(f"--{name} must look like LINE=VALUE, for example --{name} 1=12.50 (got {raw!r})")
+        out[int(line)] = value.strip()
+    return out
+
+
+def _money(value: float | None) -> str:
+    return "" if value is None else f"${value:,.2f}"
+
+
+def cmd_estimate(args: argparse.Namespace) -> int:
+    from app import repository as repo
+    from app.config import get_settings
+    from app.db import get_conn
+    from app.schemas import EstimateLineIn, ProductType
+    from app.services import estimator
+
+    settings = get_settings()
+    try:
+        costs = _pairs(args.cost, "cost")
+        freights = _pairs(args.freight, "freight")
+        qtys = _pairs(args.qty, "qty")
+        types = _pairs(args.type, "type")
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    with get_conn() as conn:
+        detail = repo.get_opportunity(conn, args.id)
+        if detail is None:
+            print(f"No opportunity with id {args.id}. Find ids on the dashboard or with the API.", file=sys.stderr)
+            return 1
+        est = repo.get_estimate(conn, args.id, settings)
+        if est is None:
+            est = repo.create_estimate(conn, args.id, estimator.seed_lines(detail), settings=settings)
+            print(f"Created an estimate with {len(est.lines)} line(s) from the notice.")
+        by_no = {line.line_no: line for line in est.lines}
+        unknown = sorted((set(costs) | set(freights) | set(qtys) | set(types)) - set(by_no))
+        if unknown:
+            print(f"Unknown line number(s): {unknown}. This estimate has lines 1-{len(est.lines)}.", file=sys.stderr)
+            return 2
+        updates = {}
+        try:
+            for no, line in by_no.items():
+                data = line.model_dump(exclude={"id", "line_no"})
+                if no in costs:
+                    data["supplier_unit_cost"] = float(costs[no].replace("$", "").replace(",", "")) if costs[no] else None
+                if no in freights:
+                    data["freight"] = float(freights[no].replace("$", "").replace(",", "")) if freights[no] else None
+                if no in qtys:
+                    data["quantity"] = float(qtys[no].replace(",", "")) if qtys[no] else None
+                if no in types:
+                    data["product_type"] = ProductType(types[no])
+                if no in costs or no in freights or no in qtys or no in types:
+                    updates[line.id] = EstimateLineIn(**data)
+            inputs = None
+            if args.freight_total is not None:
+                freight = args.freight_total if args.freight_total >= 0 else None
+                inputs = est.inputs.model_copy(update={"freight_quoted": freight})
+        except ValueError as exc:
+            print(f"Bad value: {exc}", file=sys.stderr)
+            print(f"Product types: {', '.join(t.value for t in ProductType)}", file=sys.stderr)
+            return 2
+        if updates or inputs is not None:
+            est = repo.save_estimate(conn, args.id, inputs, updates, settings=settings)
+
+    r = est.result
+    print(f"{detail.title}")
+    print(f"  {detail.solicitation_number or detail.notice_id} · due {detail.response_deadline or '-'}")
+    print()
+    print(f"{'#':>2}  {'CLIN':<6} {'Description':<34} {'Qty':>7} {'Type':<19} {'Cost/unit':>10} {'Unit price':>11} {'Extended':>11}")
+    for line, p in zip(est.lines, r.lines):
+        desc = (p.description[:33] + "…") if len(p.description) > 34 else p.description
+        qty = f"{p.quantity:g}" if p.quantity else "?"
+        cost = _money(line.supplier_unit_cost) or "?"
+        print(f"{p.line_no:>2}  {p.clin:<6} {desc:<34} {qty:>7} {p.product_type.value:<19} {cost:>10}"
+              f" {_money(p.unit_price):>11} {_money(p.line_total):>11}")
+    print()
+    print(f"Bid total {_money(r.price_total)}   cost {_money(r.cost_total)}   card fee {_money(r.card_fee)}"
+          f"   profit {_money(r.net_profit)}   margin {r.margin_pct:.1f}%")
+    print(f"VERDICT: {r.verdict.value}")
+    for reason in r.reasons:
+        print(f"  - {reason}")
+    for warning in r.warnings:
+        print(f"  ! {warning}")
+    if args.csv:
+        if r.verdict.value != "PASS":
+            print("Quote sheet not written: the estimate has not passed.", file=sys.stderr)
+            return 1
+        with open(args.csv, "w", newline="", encoding="utf-8") as fh:
+            fh.write(estimator.quote_sheet_csv(r))
+        print(f"Quote sheet written to {args.csv}")
+    return 0 if r.verdict.value == "PASS" else 3
+
+
 def cmd_init_db(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.db import init_db
@@ -157,6 +257,17 @@ def build_parser() -> argparse.ArgumentParser:
     daily = sub.add_parser("daily", help="scan + brief once (use from cron / Task Scheduler)")
     daily.add_argument("--mock", action="store_true", help="force mock mode")
     daily.set_defaults(func=cmd_daily)
+
+    est = sub.add_parser("estimate", help="price an opportunity with the fixed rules (PASS / REJECT)")
+    est.add_argument("id", type=int, help="opportunity id (the number in /opportunities/ID)")
+    est.add_argument("--cost", action="append", metavar="LINE=COST", help="supplier unit cost for a line")
+    est.add_argument("--freight", action="append", metavar="LINE=AMOUNT", help="quoted freight for a line")
+    est.add_argument("--freight-total", type=float, metavar="AMOUNT",
+                     help="one freight quote for the whole order (-1 clears it)")
+    est.add_argument("--qty", action="append", metavar="LINE=QTY", help="set a line's quantity")
+    est.add_argument("--type", action="append", metavar="LINE=TYPE", help="set a line's product type")
+    est.add_argument("--csv", metavar="FILE", help="write the quote sheet (only when the estimate passes)")
+    est.set_defaults(func=cmd_estimate)
 
     sub.add_parser("schedule", help="stay running and do the daily scan at SCHEDULE_TIME").set_defaults(func=cmd_schedule)
     sub.add_parser("init-db", help="create or upgrade the database").set_defaults(func=cmd_init_db)

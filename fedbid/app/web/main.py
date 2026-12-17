@@ -5,6 +5,8 @@ HTML pages
     /opportunities            filterable list (HTMX partial refresh)
     /opportunities/{id}       detail: line items, NMR flags, distributors, price history,
                               RFQ email, pricing calculator, saved quotes, status, notes
+    /opportunities/{id}/estimate  fixed-rule estimate: lines, supplier cost, PASS/REJECT,
+                              quote sheet (CSV) in CLIN order
     /calculator               stand-alone pricing & margin calculator
     /briefings, /briefings/{date}
 
@@ -20,7 +22,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import Body, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, ValidationError
@@ -31,18 +33,24 @@ from app.db import get_conn
 from app.schemas import (
     STATUS_VALUES,
     BidStatus,
+    PRODUCT_TYPE_LABELS,
     Category,
+    Estimate,
+    EstimateInputs,
+    EstimateLineIn,
     NotesUpdate,
     OpportunityDetail,
     OpportunityOut,
     PricingInput,
     PricingResult,
+    ProductType,
+    Verdict,
     Quote,
     QuoteCreate,
     QuotaStatus,
     StatusUpdate,
 )
-from app.services import daily_brief, pricing, scanner
+from app.services import daily_brief, estimator, pricing, scanner
 from app.services.daily_brief import days_left, money, rfq_email
 
 log = logging.getLogger("fedbid.web")
@@ -74,6 +82,12 @@ class ScanRequest(BaseModel):
     brief: bool = True
 
 
+
+class EstimateUpdate(BaseModel):
+    """PUT body for /api/opportunities/{id}/estimate: estimate inputs and line edits keyed by line id."""
+    inputs: Optional[EstimateInputs] = None
+    lines: dict[int, EstimateLineIn] = Field(default_factory=dict)
+
 def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = None,
                start_scheduler: bool = False) -> FastAPI:
     settings = settings or get_settings()
@@ -101,6 +115,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
     templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
     templates.env.filters["money"] = money
     templates.env.globals.update(STATUS_VALUES=STATUS_VALUES, CATEGORIES=[c.value for c in Category],
+                                 PRODUCT_TYPES=[(t.value, PRODUCT_TYPE_LABELS[t]) for t in ProductType],
                                  settings=settings,
                                  due=lambda d: days_left(d, date.today()).replace("**", ""))
 
@@ -203,8 +218,10 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
         first_qty = None
         if detail.analysis and detail.analysis.line_items:
             first_qty = next((i.quantity for i in detail.analysis.line_items if i.quantity), None)
+        with conn() as c:
+            estimate = repo.estimate_verdicts(c, [opp_id]).get(opp_id)
         return render(request, "detail.html", o=detail, history=history, email=email,
-                      default_qty=first_qty or 1)
+                      default_qty=first_qty or 1, estimate=estimate)
 
     @app.post("/opportunities/{opp_id}/status", response_class=HTMLResponse)
     def update_status_form(request: Request, opp_id: int, status: str = Form(...), note: str = Form("")):
@@ -212,11 +229,17 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             update = StatusUpdate(status=status, note=note)
         except ValidationError:
             raise HTTPException(422, f"Status must be one of {STATUS_VALUES}")
+        error = None
         with conn() as c:
-            if not repo.set_status(c, opp_id, update.status, update.note):
-                raise HTTPException(404, "Opportunity not found")
+            try:
+                if not repo.set_status(c, opp_id, update.status, update.note, settings=settings):
+                    raise HTTPException(404, "Opportunity not found")
+            except repo.BidRejected as exc:
+                error = str(exc)
             history = repo.status_history(c, opp_id)
-        return render(request, "partials/status.html", status=update.status.value, history=history, opp_id=opp_id)
+            current = repo.get_row(c, opp_id)["status"]
+        return render(request, "partials/status.html", status=current, history=history, opp_id=opp_id,
+                      error=error)
 
     @app.post("/opportunities/{opp_id}/notes", response_class=HTMLResponse)
     def update_notes_form(opp_id: int, notes: str = Form("")):
@@ -272,6 +295,108 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             repo.delete_quote(c, opp_id, quote_id)
             quotes = repo.list_quotes(c, opp_id)
         return render(request, "partials/quotes.html", quotes=quotes, opp_id=opp_id, error=None)
+
+    # ------------------------------------------------------------------
+    # Fixed-rule estimate
+    # ------------------------------------------------------------------
+    def ensure_estimate(opp_id: int) -> Estimate:
+        detail = load_detail(opp_id)
+        with conn() as c:
+            est = repo.get_estimate(c, opp_id, settings)
+            if est is None:
+                est = repo.create_estimate(c, opp_id, estimator.seed_lines(detail), settings=settings)
+        return est
+
+    def _opt_num(raw: Any) -> Optional[float]:
+        text = str(raw if raw is not None else "").replace(",", "").replace("$", "").strip()
+        return float(text) if text else None
+
+    def _estimate_edits_from_form(est: Estimate, form: dict[str, Any]) -> tuple[EstimateInputs, dict[int, EstimateLineIn]]:
+        inputs = EstimateInputs(freight_quoted=_opt_num(form.get("freight_quoted")),
+                                other_costs=_opt_num(form.get("other_costs")) or 0.0,
+                                notes=str(form.get("notes", est.inputs.notes)))
+        updates: dict[int, EstimateLineIn] = {}
+        for line in est.lines:
+            key = f"l{line.id}_"
+            if not any(k.startswith(key) for k in form):
+                continue
+            current = line.model_dump()
+            data = {}
+            for field in EstimateLineIn.model_fields:
+                if key + field not in form:
+                    data[field] = current[field]
+                elif field in ("quantity", "supplier_unit_cost", "freight"):
+                    data[field] = _opt_num(form[key + field])
+                else:
+                    data[field] = str(form[key + field])
+            updates[line.id] = EstimateLineIn(**data)
+        return inputs, updates
+
+    @app.get("/opportunities/{opp_id}/estimate", response_class=HTMLResponse)
+    def estimate_page(request: Request, opp_id: int):
+        est = ensure_estimate(opp_id)
+        detail = load_detail(opp_id)
+        return render(request, "estimate.html", o=detail, est=est, r=est.result, error=None,
+                      conflicts=estimator.markup_floor_conflicts(settings))
+
+    @app.post("/opportunities/{opp_id}/estimate", response_class=HTMLResponse)
+    async def estimate_save(request: Request, opp_id: int):
+        form = dict(await request.form())
+        est = ensure_estimate(opp_id)
+        try:
+            inputs, updates = _estimate_edits_from_form(est, form)
+        except (ValueError, ValidationError) as exc:
+            return render(request, "partials/estimate_result.html", est=est, r=est.result, o=load_detail(opp_id),
+                          error=_err(exc))
+        with conn() as c:
+            est = repo.save_estimate(c, opp_id, inputs, updates, settings=settings)
+        return render(request, "partials/estimate_result.html", est=est, r=est.result, o=load_detail(opp_id),
+                      error=None)
+
+    @app.post("/opportunities/{opp_id}/estimate/lines")
+    def estimate_add_line(opp_id: int):
+        ensure_estimate(opp_id)
+        with conn() as c:
+            repo.add_estimate_line(c, opp_id, EstimateLineIn(), settings=settings)
+        return RedirectResponse(f"/opportunities/{opp_id}/estimate", status_code=303)
+
+    @app.post("/opportunities/{opp_id}/estimate/lines/{line_id}/delete")
+    def estimate_delete_line(opp_id: int, line_id: int):
+        ensure_estimate(opp_id)
+        with conn() as c:
+            repo.delete_estimate_line(c, opp_id, line_id, settings=settings)
+        return RedirectResponse(f"/opportunities/{opp_id}/estimate", status_code=303)
+
+    @app.post("/opportunities/{opp_id}/estimate/reset")
+    def estimate_reset(opp_id: int):
+        load_detail(opp_id)
+        with conn() as c:
+            repo.delete_estimate(c, opp_id)
+        return RedirectResponse(f"/opportunities/{opp_id}/estimate", status_code=303)
+
+    @app.get("/opportunities/{opp_id}/estimate/quote-sheet.csv")
+    def estimate_csv(opp_id: int):
+        est = ensure_estimate(opp_id)
+        if est.result.verdict != Verdict.PASS:
+            raise HTTPException(409, f"The estimate is {est.result.verdict.value}; fix it before exporting a quote sheet.")
+        detail = load_detail(opp_id)
+        body = estimator.quote_sheet_csv(est.result)
+        name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (detail.solicitation_number or str(opp_id)))
+        return Response(body, media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="quote_{name}.csv"'})
+
+    @app.get("/api/opportunities/{opp_id}/estimate", response_model=Estimate)
+    def api_estimate(opp_id: int):
+        return ensure_estimate(opp_id)
+
+    @app.put("/api/opportunities/{opp_id}/estimate", response_model=Estimate)
+    def api_estimate_update(opp_id: int, update: EstimateUpdate):
+        est = ensure_estimate(opp_id)
+        unknown = set(update.lines) - {line.id for line in est.lines}
+        if unknown:
+            raise HTTPException(422, f"Unknown line ids: {sorted(unknown)}")
+        with conn() as c:
+            return repo.save_estimate(c, opp_id, update.inputs, update.lines, settings=settings)
 
     @app.get("/calculator", response_class=HTMLResponse)
     def calculator_page(request: Request):
@@ -350,8 +475,11 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
     @app.patch("/api/opportunities/{opp_id}/status", response_model=OpportunityDetail)
     def api_status(opp_id: int, update: StatusUpdate):
         with conn() as c:
-            if not repo.set_status(c, opp_id, update.status, update.note):
-                raise HTTPException(404, "Opportunity not found")
+            try:
+                if not repo.set_status(c, opp_id, update.status, update.note, settings=settings):
+                    raise HTTPException(404, "Opportunity not found")
+            except repo.BidRejected as exc:
+                raise HTTPException(409, str(exc))
         return load_detail(opp_id)
 
     @app.put("/api/opportunities/{opp_id}/notes", response_model=OpportunityDetail)

@@ -12,6 +12,10 @@ from app.schemas import (
     BenchmarkSummary,
     BidStatus,
     Contact,
+    Estimate,
+    EstimateInputs,
+    EstimateLine,
+    EstimateLineIn,
     OpportunityDetail,
     OpportunityIn,
     OpportunityOut,
@@ -20,6 +24,7 @@ from app.schemas import (
     QuoteCreate,
     ScanResult,
     SourcingAnalysis,
+    Verdict,
 )
 
 # ---------------------------------------------------------------------------
@@ -289,12 +294,27 @@ def list_opportunities(
     return [_row_to_out(r) for r in rows]
 
 
-def set_status(conn: sqlite3.Connection, opp_id: int, status: BidStatus, note: str = "") -> bool:
+class BidRejected(Exception):
+    """Raised when a bid whose estimate fails the margin floor is moved to Quoted or Submitted."""
+
+
+GATED_STATUSES = {BidStatus.QUOTED, BidStatus.SUBMITTED}
+
+
+def set_status(conn: sqlite3.Connection, opp_id: int, status: BidStatus, note: str = "",
+               settings: Any = None) -> bool:
     row = conn.execute("SELECT status FROM opportunities WHERE id = ?", (opp_id,)).fetchone()
     if row is None:
         return False
     if row["status"] == status.value:
         return True
+    if status in GATED_STATUSES:
+        estimate = get_estimate(conn, opp_id, settings)
+        if estimate is not None and estimate.result.verdict is not Verdict.PASS:
+            detail = " ".join(estimate.result.reasons[:2])
+            raise BidRejected(
+                f"Can't move to {status.value}: the estimate is {estimate.result.verdict.value}. {detail}".strip()
+            )
     now = utcnow_iso()
     with transaction(conn):
         conn.execute("UPDATE opportunities SET status = ?, updated_at = ? WHERE id = ?", (status.value, now, opp_id))
@@ -488,3 +508,148 @@ def list_briefings(conn: sqlite3.Connection, limit: int = 60) -> list[dict[str, 
 def get_briefing(conn: sqlite3.Connection, brief_date: str) -> Optional[dict[str, Any]]:
     row = conn.execute("SELECT * FROM briefings WHERE brief_date = ?", (brief_date,)).fetchone()
     return dict(row) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Fixed-rule estimates
+# ---------------------------------------------------------------------------
+
+_LINE_FIELDS = list(EstimateLineIn.model_fields.keys())
+
+
+def _estimate_row(conn: sqlite3.Connection, opp_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM estimates WHERE opportunity_id = ?", (opp_id,)).fetchone()
+
+
+def _estimate_lines(conn: sqlite3.Connection, estimate_id: int) -> list[EstimateLine]:
+    rows = conn.execute(
+        "SELECT * FROM estimate_lines WHERE estimate_id = ? ORDER BY line_no, id", (estimate_id,)
+    ).fetchall()
+    return [EstimateLine(id=r["id"], line_no=r["line_no"], **{k: r[k] for k in _LINE_FIELDS}) for r in rows]
+
+
+def get_estimate(conn: sqlite3.Connection, opp_id: int, settings: Any = None) -> Optional[Estimate]:
+    """Load an estimate and price it with the current rules (None if there is none)."""
+    from app.config import get_settings
+    from app.services.estimator import price_estimate
+
+    row = _estimate_row(conn, opp_id)
+    if row is None:
+        return None
+    lines = _estimate_lines(conn, row["id"])
+    inputs = EstimateInputs(freight_quoted=row["freight_quoted"], other_costs=row["other_costs"], notes=row["notes"])
+    result = price_estimate(lines, inputs, settings or get_settings())
+    return Estimate(id=row["id"], opportunity_id=opp_id, inputs=inputs, lines=lines, result=result,
+                    created_at=row["created_at"], updated_at=row["updated_at"])
+
+
+def create_estimate(conn: sqlite3.Connection, opp_id: int, lines: list[EstimateLineIn],
+                    inputs: Optional[EstimateInputs] = None, settings: Any = None) -> Estimate:
+    """Create the opportunity's estimate (or return the existing one unchanged)."""
+    existing = get_estimate(conn, opp_id, settings)
+    if existing is not None:
+        return existing
+    inputs = inputs or EstimateInputs()
+    now = utcnow_iso()
+    with transaction(conn):
+        cur = conn.execute(
+            "INSERT INTO estimates (opportunity_id, freight_quoted, other_costs, notes, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (opp_id, inputs.freight_quoted, inputs.other_costs, inputs.notes, now, now),
+        )
+        _insert_lines(conn, cur.lastrowid, lines, start=1)
+    return save_estimate(conn, opp_id, settings=settings)
+
+
+def _insert_lines(conn: sqlite3.Connection, estimate_id: int, lines: list[EstimateLineIn], start: int) -> None:
+    cols = ", ".join(_LINE_FIELDS)
+    marks = ", ".join("?" for _ in _LINE_FIELDS)
+    for n, line in enumerate(lines, start=start):
+        data = line.model_dump(mode="json")
+        conn.execute(
+            f"INSERT INTO estimate_lines (estimate_id, line_no, {cols}) VALUES (?, ?, {marks})",
+            (estimate_id, n, *[data[k] for k in _LINE_FIELDS]),
+        )
+
+
+def save_estimate(conn: sqlite3.Connection, opp_id: int, inputs: Optional[EstimateInputs] = None,
+                  line_updates: Optional[dict[int, EstimateLineIn]] = None, settings: Any = None) -> Estimate:
+    """Apply edits, re-price with the fixed rules and store the priced snapshot."""
+    from app.config import get_settings
+    from app.services.estimator import price_estimate
+
+    row = _estimate_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No estimate for opportunity {opp_id}")
+    settings = settings or get_settings()
+    with transaction(conn):
+        if inputs is not None:
+            conn.execute(
+                "UPDATE estimates SET freight_quoted = ?, other_costs = ?, notes = ? WHERE id = ?",
+                (inputs.freight_quoted, inputs.other_costs, inputs.notes, row["id"]),
+            )
+        for line_id, line in (line_updates or {}).items():
+            data = line.model_dump(mode="json")
+            conn.execute(
+                f"UPDATE estimate_lines SET {', '.join(k + ' = ?' for k in _LINE_FIELDS)}"
+                " WHERE id = ? AND estimate_id = ?",
+                (*[data[k] for k in _LINE_FIELDS], line_id, row["id"]),
+            )
+        row = _estimate_row(conn, opp_id)
+        lines = _estimate_lines(conn, row["id"])
+        cur_inputs = EstimateInputs(freight_quoted=row["freight_quoted"], other_costs=row["other_costs"],
+                                    notes=row["notes"])
+        result = price_estimate(lines, cur_inputs, settings)
+        for line, priced in zip(lines, result.lines):
+            conn.execute("UPDATE estimate_lines SET unit_price = ?, line_total = ? WHERE id = ?",
+                         (priced.unit_price, priced.line_total, line.id))
+        now = utcnow_iso()
+        conn.execute(
+            "UPDATE estimates SET verdict = ?, price_total = ?, cost_total = ?, net_profit = ?, margin_pct = ?,"
+            " result_json = ?, updated_at = ? WHERE id = ?",
+            (result.verdict.value, result.price_total, result.cost_total, result.net_profit, result.margin_pct,
+             result.model_dump_json(), now, row["id"]),
+        )
+    return Estimate(id=row["id"], opportunity_id=opp_id, inputs=cur_inputs, lines=lines, result=result,
+                    created_at=row["created_at"], updated_at=now)
+
+
+def add_estimate_line(conn: sqlite3.Connection, opp_id: int, line: EstimateLineIn, settings: Any = None) -> Estimate:
+    row = _estimate_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No estimate for opportunity {opp_id}")
+    last = conn.execute("SELECT COALESCE(MAX(line_no), 0) FROM estimate_lines WHERE estimate_id = ?",
+                        (row["id"],)).fetchone()[0]
+    with transaction(conn):
+        _insert_lines(conn, row["id"], [line], start=last + 1)
+    return save_estimate(conn, opp_id, settings=settings)
+
+
+def delete_estimate_line(conn: sqlite3.Connection, opp_id: int, line_id: int, settings: Any = None) -> Estimate:
+    row = _estimate_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No estimate for opportunity {opp_id}")
+    with transaction(conn):
+        conn.execute("DELETE FROM estimate_lines WHERE id = ? AND estimate_id = ?", (line_id, row["id"]))
+        ids = [r[0] for r in conn.execute(
+            "SELECT id FROM estimate_lines WHERE estimate_id = ? ORDER BY line_no, id", (row["id"],))]
+        for n, lid in enumerate(ids, start=1):
+            conn.execute("UPDATE estimate_lines SET line_no = ? WHERE id = ?", (n, lid))
+    return save_estimate(conn, opp_id, settings=settings)
+
+
+def delete_estimate(conn: sqlite3.Connection, opp_id: int) -> bool:
+    cur = conn.execute("DELETE FROM estimates WHERE opportunity_id = ?", (opp_id,))
+    return cur.rowcount > 0
+
+
+def estimate_verdicts(conn: sqlite3.Connection, opp_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Stored verdict and total per opportunity (snapshot from the last save), for lists and briefs."""
+    if not opp_ids:
+        return {}
+    marks = ", ".join("?" for _ in opp_ids)
+    rows = conn.execute(
+        f"SELECT opportunity_id, verdict, price_total, margin_pct FROM estimates WHERE opportunity_id IN ({marks})",
+        opp_ids,
+    ).fetchall()
+    return {r["opportunity_id"]: dict(r) for r in rows}

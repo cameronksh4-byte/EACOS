@@ -255,3 +255,119 @@ class QuotaStatus(BaseModel):
     sam_remaining: int
     usaspending_calls: int
     has_sam_key: bool
+
+
+# ---------------------------------------------------------------------------
+# Fixed-rule estimator
+# ---------------------------------------------------------------------------
+
+
+class ProductType(str, Enum):
+    """Product types with a fixed markup each (see PRODUCT_TYPE_MARKUPS in config)."""
+
+    JANITORIAL = "janitorial"
+    PAPER_TOILETRIES = "paper_toiletries"
+    HVAC_FILTERS = "hvac_filters"
+    ELECTRICAL_LIGHTING = "electrical_lighting"
+    FURNITURE = "furniture"
+    GENERAL_MRO = "general_mro"
+    MEDICAL = "medical"
+    IT = "it"
+
+
+PRODUCT_TYPE_LABELS = {
+    ProductType.JANITORIAL: "Janitorial",
+    ProductType.PAPER_TOILETRIES: "Paper & toiletries",
+    ProductType.HVAC_FILTERS: "HVAC filters",
+    ProductType.ELECTRICAL_LIGHTING: "Electrical & lighting",
+    ProductType.FURNITURE: "Furniture",
+    ProductType.GENERAL_MRO: "General MRO",
+    ProductType.MEDICAL: "Medical",
+    ProductType.IT: "IT",
+}
+
+
+class Verdict(str, Enum):
+    PASS = "PASS"
+    REJECT = "REJECT"
+    INCOMPLETE = "INCOMPLETE"  # a line is missing its quantity or supplier cost
+
+
+class EstimateLineIn(BaseModel):
+    """What you type (or what extraction fills in) for one line."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    clin: str = Field("", max_length=40)
+    description: str = Field("", max_length=500)
+    part_number: str = Field("", max_length=120)
+    nsn: str = Field("", max_length=40)
+    brand: str = Field("", max_length=120)
+    quantity: Optional[float] = Field(None, gt=0)
+    unit: str = Field("EA", max_length=20)
+    product_type: ProductType = ProductType.GENERAL_MRO
+    supplier: str = Field("", max_length=120)
+    supplier_unit_cost: Optional[float] = Field(None, ge=0)
+    freight: Optional[float] = Field(None, ge=0)  # supplier-quoted freight for this line
+
+
+class EstimateLine(EstimateLineIn):
+    id: int
+    line_no: int
+
+
+class EstimateInputs(BaseModel):
+    """Estimate-level inputs."""
+
+    freight_quoted: Optional[float] = Field(None, ge=0)  # one freight quote for the whole order
+    other_costs: float = Field(0.0, ge=0)                # labels, packaging, anything else
+    notes: str = Field("", max_length=2000)
+
+
+class PricedLine(BaseModel):
+    line_no: int
+    clin: str
+    description: str
+    part_number: str
+    quantity: Optional[float]
+    unit: str
+    product_type: ProductType
+    markup_pct: float
+    goods_cost: Optional[float] = None
+    freight: Optional[float] = None
+    freight_estimated: bool = False
+    other_costs: Optional[float] = None
+    line_cost: Optional[float] = None
+    unit_price: Optional[float] = None
+    line_total: Optional[float] = None
+    missing: list[str] = Field(default_factory=list)
+
+
+class EstimateResult(BaseModel):
+    lines: list[PricedLine]
+    goods_cost: float
+    freight_total: float
+    other_costs: float
+    cost_total: float
+    card_fee_pct: float
+    card_fee: float
+    price_total: float
+    net_profit: float
+    margin_pct: float
+    required_profit: float
+    verdict: Verdict
+    reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    supplier_cost_cut_needed: Optional[float] = None
+    min_passing_price: Optional[float] = None
+    acquisition_band: str = ""
+
+
+class Estimate(BaseModel):
+    id: int
+    opportunity_id: int
+    inputs: EstimateInputs
+    lines: list[EstimateLine]
+    result: EstimateResult
+    created_at: str
+    updated_at: str

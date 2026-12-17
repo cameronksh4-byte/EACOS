@@ -163,6 +163,45 @@ MIGRATIONS: list[str] = [
         created_at TEXT NOT NULL
     ){_STRICT};
     """,
+    # 2 — fixed-rule estimates (one per opportunity) and their lines
+    f"""
+    CREATE TABLE estimates (
+        id INTEGER PRIMARY KEY,
+        opportunity_id INTEGER NOT NULL UNIQUE REFERENCES opportunities(id) ON DELETE CASCADE,
+        freight_quoted REAL CHECK (freight_quoted IS NULL OR freight_quoted >= 0),
+        other_costs REAL NOT NULL DEFAULT 0 CHECK (other_costs >= 0),
+        notes TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT 'INCOMPLETE' CHECK (verdict IN ('PASS', 'REJECT', 'INCOMPLETE')),
+        price_total REAL NOT NULL DEFAULT 0,
+        cost_total REAL NOT NULL DEFAULT 0,
+        net_profit REAL NOT NULL DEFAULT 0,
+        margin_pct REAL NOT NULL DEFAULT 0,
+        result_json TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    ){_STRICT};
+
+    CREATE TABLE estimate_lines (
+        id INTEGER PRIMARY KEY,
+        estimate_id INTEGER NOT NULL REFERENCES estimates(id) ON DELETE CASCADE,
+        line_no INTEGER NOT NULL,
+        clin TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        part_number TEXT NOT NULL DEFAULT '',
+        nsn TEXT NOT NULL DEFAULT '',
+        brand TEXT NOT NULL DEFAULT '',
+        quantity REAL CHECK (quantity IS NULL OR quantity > 0),
+        unit TEXT NOT NULL DEFAULT 'EA',
+        product_type TEXT NOT NULL,
+        supplier TEXT NOT NULL DEFAULT '',
+        supplier_unit_cost REAL CHECK (supplier_unit_cost IS NULL OR supplier_unit_cost >= 0),
+        freight REAL CHECK (freight IS NULL OR freight >= 0),
+        unit_price REAL,
+        line_total REAL
+    ){_STRICT};
+
+    CREATE INDEX idx_estimate_lines_estimate ON estimate_lines (estimate_id, line_no);
+    """,
 ]
 
 
