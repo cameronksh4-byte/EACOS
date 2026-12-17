@@ -193,7 +193,7 @@ class Settings(BaseModel):
     company_address: str = ""
 
     # --- Paths -----------------------------------------------------------
-    database_path: Path = BASE_DIR / "data" / "fedbid.db"
+    database_path: Path = BASE_DIR / "data" / "bidportal.db"
     cache_dir: Path = BASE_DIR / "cache"
     briefings_dir: Path = BASE_DIR / "briefings"
 
@@ -253,6 +253,20 @@ class Settings(BaseModel):
     def ensure_dirs(self) -> None:
         for path in (self.database_path.parent, self.cache_dir, self.briefings_dir):
             path.mkdir(parents=True, exist_ok=True)
+
+
+def _default_database_path() -> Path:
+    """The database file to use when DATABASE_PATH is not set.
+
+    The app was called fedbid before it was renamed Bid Portal. If an older
+    data/fedbid.db is present and no data/bidportal.db exists yet, keep using
+    the old file so saved opportunities and estimates carry over.
+    """
+    new = BASE_DIR / "data" / "bidportal.db"
+    old = BASE_DIR / "data" / "fedbid.db"
+    if not new.exists() and old.exists():
+        return old
+    return new
 
 
 def _path(name: str, default: Path) -> Path:
@@ -332,7 +346,7 @@ def load_settings() -> Settings:
         company_email=os.getenv("COMPANY_EMAIL", ""),
         company_phone=os.getenv("COMPANY_PHONE", ""),
         company_address=os.getenv("COMPANY_ADDRESS", ""),
-        database_path=_path("DATABASE_PATH", BASE_DIR / "data" / "fedbid.db"),
+        database_path=_path("DATABASE_PATH", _default_database_path()),
         cache_dir=_path("CACHE_DIR", BASE_DIR / "cache"),
         briefings_dir=_path("BRIEFINGS_DIR", BASE_DIR / "briefings"),
     )

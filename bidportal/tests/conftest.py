@@ -15,7 +15,7 @@ from app.config import get_settings  # noqa: E402
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "fedbid.db"))
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "bidportal.db"))
     monkeypatch.setenv("CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("BRIEFINGS_DIR", str(tmp_path / "briefings"))
     monkeypatch.setenv("SAM_API_KEY", "")  # never use a real key from a local .env in tests

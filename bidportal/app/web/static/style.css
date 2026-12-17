@@ -1,4 +1,4 @@
-/* fedbid dashboard styles. Colours are tokens so dark mode only redefines them. */
+/* Bid Portal dashboard styles. Colours are tokens so dark mode only redefines them. */
 :root {
   --bg: #f4f6f9; --surface: #ffffff; --surface-2: #eef2f7; --border: #d8dee8;
   --text: #17202b; --muted: #5d6b7c; --accent: #1f5fbf; --accent-text: #ffffff;

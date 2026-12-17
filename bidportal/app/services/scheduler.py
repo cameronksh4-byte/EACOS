@@ -21,7 +21,7 @@ from app.config import Settings, get_settings
 from app.services.daily_brief import generate_brief
 from app.services.scanner import run_scan
 
-log = logging.getLogger("fedbid.scheduler")
+log = logging.getLogger("bidportal.scheduler")
 _lock = threading.Lock()
 
 

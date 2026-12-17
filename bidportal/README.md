@@ -1,4 +1,6 @@
-# fedbid – Federal Research & Bid Management for VA product buys
+# Bid Portal – Federal Research & Bid Management for VA product buys
+
+(Formerly called fedbid. See "Moving from fedbid" below if you used the old version.)
 
 A local tool for a Service-Disabled Veteran-Owned Small Business (SDVOSB) reselling products to the
 Department of Veterans Affairs. It focuses on micro-purchases (under $15,000) and simplified
@@ -28,13 +30,25 @@ pricing and margin calculator and a place to save supplier quotes.
 
 ---
 
+## Moving from fedbid
+
+The app was renamed from fedbid to Bid Portal. Nothing about how it works changed.
+
+1. Extract the new zip. The folder is now `bidportal`.
+2. Copy your `.env` file and your `data` folder from the old `fedbid` folder into the new `bidportal`
+   folder. Your saved opportunities, quotes and estimates are in `data`.
+3. Set up Python in the new folder (step 1 below). The old `.venv` does not move.
+4. If you made a Task Scheduler job, point its Program and Start in at the new folder.
+
+Bid Portal keeps using `data/fedbid.db` if that is the file you have, so you don't need to rename it.
+
 ## 1. Install (Windows, macOS or Linux)
 
 You need **Python 3.11 or newer** ([python.org/downloads](https://www.python.org/downloads/)). On
 Windows, tick **"Add python.exe to PATH"** in the installer.
 
 ```bash
-cd fedbid
+cd bidportal
 python -m venv .venv
 # Windows:      .venv\Scripts\activate
 # macOS/Linux:  source .venv/bin/activate
@@ -259,18 +273,18 @@ The `serve` command schedules the scan itself. If your computer sleeps or the da
 use the operating system instead.
 
 **Windows Task Scheduler**
-1. Open **Task Scheduler** and choose **Create Basic Task**. Name it "fedbid daily".
+1. Open **Task Scheduler** and choose **Create Basic Task**. Name it "Bid Portal daily".
 2. Set the trigger to **Daily**, at **6:30 AM**.
 3. For the action, choose **Start a program**:
-   - Program: `C:\path\to\fedbid\.venv\Scripts\python.exe`
+   - Program: `C:\path\to\bidportal\.venv\Scripts\python.exe`
    - Arguments: `main.py daily`
-   - Start in: `C:\path\to\fedbid`
+   - Start in: `C:\path\to\bidportal`
 4. In the task's **Properties**, tick **Run task as soon as possible after a scheduled start is
    missed**.
 
 **macOS / Linux (cron)**: run `crontab -e` and add:
 ```
-30 6 * * 1-5 cd /path/to/fedbid && .venv/bin/python main.py daily >> data/daily.log 2>&1
+30 6 * * 1-5 cd /path/to/bidportal && .venv/bin/python main.py daily >> data/daily.log 2>&1
 ```
 
 If you use the operating system's scheduler, set `SCHEDULER_ENABLED=false` in `.env` so the dashboard
@@ -345,7 +359,7 @@ app/web/                    FastAPI app, Jinja2/HTMX templates, CSS
 tests/                      pytest suite (no network needed)
 ```
 
-Data lives in `data/fedbid.db`, `cache/` and `briefings/`, all ignored by git. Run the tests with:
+Data lives in `data/bidportal.db` (or `data/fedbid.db` from older installs), `cache/` and `briefings/`, all ignored by git. Run the tests with:
 
 ```bash
 python -m pytest -q

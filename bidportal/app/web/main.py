@@ -63,7 +63,7 @@ from app.schemas import (
 from app.services import daily_brief, estimator, pricing, scanner, service_estimator
 from app.services.daily_brief import days_left, money, rfq_email
 
-log = logging.getLogger("fedbid.web")
+log = logging.getLogger("bidportal.web")
 WEB_DIR = Path(__file__).resolve().parent
 
 
@@ -121,7 +121,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             if app.state.scheduler is not None:
                 app.state.scheduler.shutdown(wait=False)
 
-    app = FastAPI(title="fedbid – Federal Research & Bid Management", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Bid Portal – Federal Research & Bid Management", version="1.0.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.db_path = db_path
     app.state.scan = ScanState()
@@ -195,7 +195,7 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             finally:
                 state.running = False
 
-        threading.Thread(target=work, name="fedbid-scan", daemon=True).start()
+        threading.Thread(target=work, name="bidportal-scan", daemon=True).start()
         return True
 
     # ------------------------------------------------------------------

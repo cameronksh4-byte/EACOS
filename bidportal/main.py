@@ -1,4 +1,4 @@
-"""fedbid command line.
+"""Bid Portal command line.
 
     python main.py scan [--mock | --offline] [--days N] [--no-enrich]
     python main.py brief [--date YYYY-MM-DD]

@@ -39,7 +39,7 @@ from app.db import get_conn
 from app.schemas import AwardBenchmark, Contact, OpportunityIn, ScanResult
 from app.services import filters, sourcing_engine
 
-log = logging.getLogger("fedbid.scanner")
+log = logging.getLogger("bidportal.scanner")
 
 MODES = ("live", "mock", "offline")
 MAX_ENRICH_PER_SCAN = 25

@@ -15,7 +15,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "fedbid-research/1.0 (+local SDVOSB bid research tool)"
+USER_AGENT = "bidportal-research/1.0 (+local SDVOSB bid research tool)"
 _KEY_PATTERN = re.compile(r"(api_key=)[^&\s\"']+", re.IGNORECASE)
 
 
