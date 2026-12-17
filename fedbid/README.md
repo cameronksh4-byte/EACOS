@@ -190,6 +190,68 @@ The command exits 0 on PASS, 4 on REVIEW and 3 on REJECT or INCOMPLETE, so scrip
 The API docs are at `http://127.0.0.1:8000/docs`. Every page action also has a JSON endpoint under
 `/api`.
 
+### Service estimate: labor, subs, materials, equipment
+
+For janitorial, grounds, roofing, repairs and other jobs where you supply the work rather than a
+product, open the opportunity and choose **Service estimate**. The button that fits the notice
+(by its PSC, or NAICS when there is no PSC) comes first.
+
+1. **Contract:** work type (services, specialty trade construction, general construction), wage
+   determination (SCA, Davis-Bacon or none), option years, escalation, set-aside, and an optional
+   **price to beat** (the incumbent's last annual award from the USAspending history on the page).
+2. **Cost lines** (base year):
+   - **Labor:** hours per year, wage and fringe (SCA: health & welfare) per hour. Take both from the
+     wage determination attached to the solicitation. One full-time person is about 2,080 hours.
+   - **Subcontractor quote**, **Materials / supplies**, **Equipment / rental**, **Other direct cost:**
+     the base-year amount. Tick **SDVOSB sub** when the sub is also an SDVOSB (similarly situated).
+
+The fixed rules:
+
+| Step | Rule (defaults, all in `.env`) |
+|---|---|
+| Labor cost / hour | wage × (1 + 6% paid leave, SCA only) × (1 + 15% payroll burden) + fringe × (1 + leave) |
+| Overhead | 15% of labor |
+| Subs, materials, equipment, other | at cost |
+| G&A | 8% of everything above |
+| Profit | 12% of total cost, so the margin is about 10.7% |
+| Bond | construction with a contract total (all years) of $150,000 or more adds a 2.5% bond premium, priced so the margin stays the same |
+| Option years | each year is the base year plus 3% compounding |
+| Price to beat | if 2% under it is below the rules price, the bid is priced there instead |
+
+Verdicts:
+- **PASS:** profit is at least 10% of the contract and at least `MIN_PROFIT_DOLLARS`.
+- **REVIEW:** under that floor but still profitable (usually when pricing to beat an incumbent). The
+  page shows the base-year price that would pass.
+- **REJECT:** the bid loses money, or on a set-aside the subs that are not SDVOSBs get more than the
+  limit on subcontracting (services 50%, specialty trade 75%, general construction 85%, materials and
+  equipment left out, 13 CFR 125.6). Off a set-aside, the limit is only a warning.
+- **INCOMPLETE:** a labor line is missing hours, wage or fringe (fringe is optional when the wage rule
+  is none), another line has no amount, or there is no cost at all.
+
+Warnings cover the SCA ($2,500) and Davis-Bacon ($2,000) micro-purchase limits, an SCA line with 0
+health & welfare, services over $2,500 with no wage determination, bonds (Miller Act, the SBA Surety
+Bond Guarantee program) and payment protection on construction over $35,000.
+
+No wage rates are built in: they change by county and by revision, so always use the determination
+in the solicitation.
+
+The opportunity's status gate uses the estimate you saved last, product or service. If you opened the
+service page on a product buy by mistake, use **Delete service estimate** so it doesn't block the
+move to Quoted.
+
+From the terminal:
+
+```bash
+python main.py service-estimate 12                                 # show it (created if new)
+python main.py service-estimate 12 --work-type services --wage-rule SCA --set-aside yes --options 4
+python main.py service-estimate 12 --hours 1=2080 --wage 1=15.40 --fringe 1=5.36 --amount 2=1200
+python main.py service-estimate 12 --add "subcontractor:Floor stripping (ABC Co)" --amount 3=4500 --ss 3=no
+python main.py service-estimate 12 --beat 98000                    # price to beat (0 clears it)
+python main.py service-estimate 12 --csv service_quote.csv         # only on PASS or REVIEW
+```
+
+Same exit codes as `estimate`: 0 PASS, 4 REVIEW, 3 REJECT or INCOMPLETE.
+
 ### Run the morning scan without leaving the dashboard open
 
 The `serve` command schedules the scan itself. If your computer sleeps or the dashboard isn't running,
@@ -225,6 +287,9 @@ doesn't scan a second time.
 | `MARKUP_<TYPE>`, `MARGIN_FLOOR_PCT`, `MARGIN_FLOOR_<TYPE>`, `MIN_PROFIT_DOLLARS` | Estimator rules: markup per product type, and the floor a bid must clear. |
 | `MARKET_UNDERCUT_PCT`, `REVIEW_TYPES` | Quote this % under the market low; types flagged REVIEW instead of rejected. |
 | `FREIGHT_DEFAULT_PCT`, `FREIGHT_MIN_DOLLARS`, `CARD_FEE_PCT` | Estimator freight when none is quoted, and the purchase-card fee. |
+| `SERVICE_PAYROLL_BURDEN_PCT`, `SERVICE_PAID_LEAVE_PCT`, `SERVICE_OVERHEAD_PCT`, `SERVICE_GA_PCT`, `SERVICE_PROFIT_PCT` | Service estimator cost and profit rates. Set burden and overhead from your real costs once you have payroll. |
+| `SERVICE_MARGIN_FLOOR_PCT`, `SERVICE_ESCALATION_PCT` | Service floor (REVIEW under it) and the option-year increase. |
+| `BOND_RATE_PCT`, `BOND_THRESHOLD` | Bond premium your surety quotes, and the construction size that needs bonds. |
 | `MICRO_PURCHASE_THRESHOLD`, `SIMPLIFIED_ACQUISITION_THRESHOLD` | $15,000 and $350,000 (FAR thresholds effective Oct 1, 2025). |
 | `SCHEDULE_TIME`, `TIMEZONE` | When the morning scan runs. |
 
@@ -259,7 +324,7 @@ reseller must normally supply a product made by a small business in the U.S.
 ## 7. Project layout
 
 ```
-main.py                     CLI (scan, brief, serve, daily, schedule, estimate, init-db, quota, purge-mock)
+main.py                     CLI (scan, brief, serve, daily, schedule, estimate, service-estimate, init-db, quota, purge-mock)
 app/config.py               settings from .env (Pydantic)
 app/schemas.py              Pydantic models for every record and API payload
 app/db.py                   SQLite connection + numbered migrations (STRICT tables)
@@ -271,6 +336,7 @@ app/services/filters.py     NAICS/PSC/keyword relevance scoring
 app/services/sourcing_engine.py    line items, NMR flags, distributor ranking
 app/services/pricing.py     margin calculator
 app/services/estimator.py   fixed-rule estimator: markups, freight, card fee, margin floor, quote sheet
+app/services/service_estimator.py  service/construction estimator: labor, overhead, G&A, bonds, option years
 app/services/scanner.py     the scan pipeline
 app/services/daily_brief.py Markdown/HTML briefing + RFQ email
 app/services/scheduler.py   APScheduler morning job

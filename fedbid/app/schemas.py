@@ -381,3 +381,141 @@ class Estimate(BaseModel):
     result: EstimateResult
     created_at: str
     updated_at: str
+
+
+# ---------------------------------------------------------------------------
+# Service / construction estimates (labor, subs, materials, equipment)
+# ---------------------------------------------------------------------------
+
+
+class WorkType(str, Enum):
+    SERVICES = "services"                          # janitorial, grounds, inspections, maintenance
+    SPECIALTY_TRADE = "specialty_trade"            # roofing, HVAC, electrical, painting (NAICS 238)
+    GENERAL_CONSTRUCTION = "general_construction"  # building / renovation as the GC (NAICS 236)
+
+
+WORK_TYPE_LABELS = {
+    WorkType.SERVICES: "Services",
+    WorkType.SPECIALTY_TRADE: "Specialty trade construction",
+    WorkType.GENERAL_CONSTRUCTION: "General construction",
+}
+
+
+class WageRule(str, Enum):
+    SCA = "SCA"    # Service Contract Act wage determination (wage + health & welfare)
+    DBA = "DBA"    # Davis-Bacon wage determination (wage + fringe)
+    NONE = "none"  # no wage determination applies
+
+
+class ServiceCategory(str, Enum):
+    LABOR = "labor"
+    SUBCONTRACTOR = "subcontractor"
+    MATERIALS = "materials"
+    EQUIPMENT = "equipment"
+    OTHER = "other"
+
+
+SERVICE_CATEGORY_LABELS = {
+    ServiceCategory.LABOR: "Labor (your crew)",
+    ServiceCategory.SUBCONTRACTOR: "Subcontractor quote",
+    ServiceCategory.MATERIALS: "Materials / supplies",
+    ServiceCategory.EQUIPMENT: "Equipment / rental",
+    ServiceCategory.OTHER: "Other direct cost",
+}
+
+
+class ServiceLineIn(BaseModel):
+    """One cost line. Labor uses hours, wage and fringe; every other category uses amount."""
+    category: ServiceCategory = ServiceCategory.LABOR
+    clin: str = ""
+    description: str = ""
+    hours: Optional[float] = Field(None, ge=0)        # labor: hours in the base year
+    wage_rate: Optional[float] = Field(None, ge=0)    # labor: $/hour (from the wage determination if one applies)
+    fringe_rate: Optional[float] = Field(None, ge=0)  # labor: $/hour H&W (SCA) or fringe (DBA)
+    amount: Optional[float] = Field(None, ge=0)       # sub quote / materials / equipment / other, base year
+    similarly_situated: bool = False                  # sub is also an SDVOSB: its work counts as yours
+
+
+class ServiceLine(ServiceLineIn):
+    id: int
+    line_no: int
+
+
+class ServiceInputs(BaseModel):
+    work_type: WorkType = WorkType.SERVICES
+    wage_rule: WageRule = WageRule.SCA
+    set_aside: bool = False                                # small-business / SDVOSB set-aside
+    option_years: int = Field(0, ge=0, le=9)
+    escalation_pct: Optional[float] = Field(None, ge=0, le=25)  # None = SERVICE_ESCALATION_PCT
+    price_to_beat: Optional[float] = Field(None, gt=0)    # incumbent's base-year price, if known
+    notes: str = ""
+
+
+class PricedServiceLine(BaseModel):
+    line_no: int
+    clin: str
+    category: ServiceCategory
+    description: str
+    similarly_situated: bool = False
+    hours: Optional[float] = None
+    cost_per_hour: Optional[float] = None       # labor: wage + leave + payroll burden + fringe
+    direct_cost: Optional[float] = None         # base year
+    base_price: Optional[float] = None          # this line's share of the base-year price
+    billing_rate: Optional[float] = None        # labor: base_price / hours
+    year_prices: list[float] = Field(default_factory=list)  # base year, then each option year
+    line_total: Optional[float] = None          # all years
+
+
+class ServiceResult(BaseModel):
+    lines: list[PricedServiceLine]
+    # base-year cost build-up
+    labor_cost: float
+    overhead: float
+    subcontract_cost: float
+    materials_cost: float
+    equipment_cost: float
+    other_cost: float
+    ga: float
+    bond_required: bool
+    bond_premium: float
+    base_cost: float
+    # rates used (from settings)
+    payroll_burden_pct: float
+    paid_leave_pct: float
+    overhead_pct: float
+    ga_pct: float
+    profit_pct: float
+    bond_rate_pct: float
+    escalation_pct: float
+    # price
+    rules_base_price: float
+    price_to_beat_target: Optional[float] = None
+    price_basis: str = "rules"                  # rules | price_to_beat
+    base_price: float
+    year_labels: list[str] = Field(default_factory=list)
+    year_prices: list[float] = Field(default_factory=list)
+    year_costs: list[float] = Field(default_factory=list)
+    price_total: float                          # whole contract, options included
+    cost_total: float
+    net_profit: float
+    margin_pct: float
+    floor_pct: float
+    required_profit: float
+    min_passing_base_price: Optional[float] = None
+    # limitations on subcontracting
+    los_pct: Optional[float] = None             # % paid to subs that are not similarly situated
+    los_limit_pct: float
+    verdict: Verdict
+    reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    acquisition_band: str = ""
+
+
+class ServiceEstimate(BaseModel):
+    id: int
+    opportunity_id: int
+    inputs: ServiceInputs
+    lines: list[ServiceLine]
+    result: ServiceResult
+    created_at: str
+    updated_at: str

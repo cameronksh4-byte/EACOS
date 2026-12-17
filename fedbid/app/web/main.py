@@ -7,6 +7,8 @@ HTML pages
                               RFQ email, pricing calculator, saved quotes, status, notes
     /opportunities/{id}/estimate  fixed-rule estimate: lines, supplier cost, PASS/REJECT,
                               quote sheet (CSV) in CLIN order
+    /opportunities/{id}/service-estimate  service / construction estimate: labor hours,
+                              wage determination, subs, materials, bonds, option years
     /calculator               stand-alone pricing & margin calculator
     /briefings, /briefings/{date}
 
@@ -48,9 +50,17 @@ from app.schemas import (
     Quote,
     QuoteCreate,
     QuotaStatus,
+    SERVICE_CATEGORY_LABELS,
+    ServiceCategory,
+    ServiceEstimate,
+    ServiceInputs,
+    ServiceLineIn,
     StatusUpdate,
+    WORK_TYPE_LABELS,
+    WageRule,
+    WorkType,
 )
-from app.services import daily_brief, estimator, pricing, scanner
+from app.services import daily_brief, estimator, pricing, scanner, service_estimator
 from app.services.daily_brief import days_left, money, rfq_email
 
 log = logging.getLogger("fedbid.web")
@@ -88,6 +98,12 @@ class EstimateUpdate(BaseModel):
     inputs: Optional[EstimateInputs] = None
     lines: dict[int, EstimateLineIn] = Field(default_factory=dict)
 
+
+class ServiceEstimateUpdate(BaseModel):
+    """PUT body for /api/opportunities/{id}/service-estimate: inputs and line edits keyed by line id."""
+    inputs: Optional[ServiceInputs] = None
+    lines: dict[int, ServiceLineIn] = Field(default_factory=dict)
+
 def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = None,
                start_scheduler: bool = False) -> FastAPI:
     settings = settings or get_settings()
@@ -117,6 +133,11 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
     templates.env.globals.update(STATUS_VALUES=STATUS_VALUES, CATEGORIES=[c.value for c in Category],
                                  PRODUCT_TYPES=[(t.value, PRODUCT_TYPE_LABELS[t]) for t in ProductType],
                                  PRODUCT_TYPE_LABEL={t.value: PRODUCT_TYPE_LABELS[t] for t in ProductType},
+                                 WORK_TYPES=[(t.value, WORK_TYPE_LABELS[t]) for t in WorkType],
+                                 WAGE_RULES=[w.value for w in WageRule],
+                                 SERVICE_CATEGORIES=[(c.value, SERVICE_CATEGORY_LABELS[c]) for c in ServiceCategory],
+                                 SERVICE_CATEGORY_LABEL={c.value: SERVICE_CATEGORY_LABELS[c] for c in ServiceCategory},
+                                 LOS_LIMITS={t.value: v for t, v in service_estimator.LOS_LIMITS.items()},
                                  settings=settings,
                                  due=lambda d: days_left(d, date.today()).replace("**", ""))
 
@@ -220,9 +241,10 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
         if detail.analysis and detail.analysis.line_items:
             first_qty = next((i.quantity for i in detail.analysis.line_items if i.quantity), None)
         with conn() as c:
-            estimate = repo.estimate_verdicts(c, [opp_id]).get(opp_id)
+            estimates = repo.estimate_summaries(c, [opp_id]).get(opp_id, {})
         return render(request, "detail.html", o=detail, history=history, email=email,
-                      default_qty=first_qty or 1, estimate=estimate)
+                      default_qty=first_qty or 1, estimates=estimates,
+                      service_first=service_estimator.recommends_service(detail))
 
     @app.post("/opportunities/{opp_id}/status", response_class=HTMLResponse)
     def update_status_form(request: Request, opp_id: int, status: str = Form(...), note: str = Form("")):
@@ -398,6 +420,118 @@ def create_app(settings: Optional[Settings] = None, db_path: Optional[Path] = No
             raise HTTPException(422, f"Unknown line ids: {sorted(unknown)}")
         with conn() as c:
             return repo.save_estimate(c, opp_id, update.inputs, update.lines, settings=settings)
+
+    # ------------------------------------------------------------------
+    # Service / construction estimate
+    # ------------------------------------------------------------------
+    def ensure_service_estimate(opp_id: int) -> ServiceEstimate:
+        detail = load_detail(opp_id)
+        with conn() as c:
+            est = repo.get_service_estimate(c, opp_id, settings)
+            if est is None:
+                est = repo.create_service_estimate(c, opp_id, service_estimator.seed_lines(detail),
+                                                   service_estimator.default_inputs(detail), settings=settings)
+        return est
+
+    _SVC_NUMBERS = ("hours", "wage_rate", "fringe_rate", "amount")
+
+    def _service_edits_from_form(est: ServiceEstimate, form: dict[str, Any]) -> tuple[ServiceInputs, dict[int, ServiceLineIn]]:
+        options = str(form.get("option_years", est.inputs.option_years)).strip()
+        inputs = ServiceInputs(
+            work_type=str(form.get("work_type", est.inputs.work_type.value)),
+            wage_rule=str(form.get("wage_rule", est.inputs.wage_rule.value)),
+            set_aside=bool(form.get("set_aside")),
+            option_years=int(options) if options else 0,
+            escalation_pct=_opt_num(form.get("escalation_pct")),
+            price_to_beat=_opt_num(form.get("price_to_beat")) or None,
+            notes=str(form.get("notes", est.inputs.notes)),
+        )
+        updates: dict[int, ServiceLineIn] = {}
+        for line in est.lines:
+            key = f"l{line.id}_"
+            if not any(k.startswith(key) for k in form):
+                continue
+            current = line.model_dump()
+            data: dict[str, Any] = {}
+            for field in ServiceLineIn.model_fields:
+                if field == "similarly_situated":
+                    data[field] = bool(form.get(key + field))
+                elif key + field not in form:
+                    data[field] = current[field]
+                elif field in _SVC_NUMBERS:
+                    data[field] = _opt_num(form[key + field])
+                else:
+                    data[field] = str(form[key + field])
+            updates[line.id] = ServiceLineIn(**data)
+        return inputs, updates
+
+    def render_service(request: Request, name: str, est: ServiceEstimate, error: Optional[str] = None):
+        return render(request, name, o=load_detail(est.opportunity_id), est=est, r=est.result, error=error)
+
+    @app.get("/opportunities/{opp_id}/service-estimate", response_class=HTMLResponse)
+    def service_estimate_page(request: Request, opp_id: int):
+        return render_service(request, "service_estimate.html", ensure_service_estimate(opp_id))
+
+    @app.post("/opportunities/{opp_id}/service-estimate", response_class=HTMLResponse)
+    async def service_estimate_save(request: Request, opp_id: int):
+        form = dict(await request.form())
+        est = ensure_service_estimate(opp_id)
+        try:
+            inputs, updates = _service_edits_from_form(est, form)
+        except (ValueError, ValidationError) as exc:
+            return render_service(request, "partials/service_estimate_result.html", est, _err(exc))
+        with conn() as c:
+            est = repo.save_service_estimate(c, opp_id, inputs, updates, settings=settings)
+        return render_service(request, "partials/service_estimate_result.html", est)
+
+    @app.post("/opportunities/{opp_id}/service-estimate/lines")
+    def service_add_line(opp_id: int, category: str = Form("labor")):
+        ensure_service_estimate(opp_id)
+        try:
+            cat = ServiceCategory(category)
+        except ValueError:
+            raise HTTPException(422, f"Unknown category {category!r}")
+        with conn() as c:
+            repo.add_service_line(c, opp_id, ServiceLineIn(category=cat), settings=settings)
+        return RedirectResponse(f"/opportunities/{opp_id}/service-estimate", status_code=303)
+
+    @app.post("/opportunities/{opp_id}/service-estimate/lines/{line_id}/delete")
+    def service_delete_line(opp_id: int, line_id: int):
+        ensure_service_estimate(opp_id)
+        with conn() as c:
+            repo.delete_service_line(c, opp_id, line_id, settings=settings)
+        return RedirectResponse(f"/opportunities/{opp_id}/service-estimate", status_code=303)
+
+    @app.post("/opportunities/{opp_id}/service-estimate/reset")
+    def service_reset(opp_id: int, then: str = Form("")):
+        load_detail(opp_id)
+        with conn() as c:
+            repo.delete_service_estimate(c, opp_id)
+        target = f"/opportunities/{opp_id}" if then == "detail" else f"/opportunities/{opp_id}/service-estimate"
+        return RedirectResponse(target, status_code=303)
+
+    @app.get("/opportunities/{opp_id}/service-estimate/quote-sheet.csv")
+    def service_estimate_csv(opp_id: int):
+        est = ensure_service_estimate(opp_id)
+        if est.result.verdict not in (Verdict.PASS, Verdict.REVIEW):
+            raise HTTPException(409, f"The estimate is {est.result.verdict.value}; fix it before exporting a quote sheet.")
+        detail = load_detail(opp_id)
+        name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (detail.solicitation_number or str(opp_id)))
+        return Response(service_estimator.quote_sheet_csv(est.result), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="service_quote_{name}.csv"'})
+
+    @app.get("/api/opportunities/{opp_id}/service-estimate", response_model=ServiceEstimate)
+    def api_service_estimate(opp_id: int):
+        return ensure_service_estimate(opp_id)
+
+    @app.put("/api/opportunities/{opp_id}/service-estimate", response_model=ServiceEstimate)
+    def api_service_estimate_update(opp_id: int, update: ServiceEstimateUpdate):
+        est = ensure_service_estimate(opp_id)
+        unknown = set(update.lines) - {line.id for line in est.lines}
+        if unknown:
+            raise HTTPException(422, f"Unknown line ids: {sorted(unknown)}")
+        with conn() as c:
+            return repo.save_service_estimate(c, opp_id, update.inputs, update.lines, settings=settings)
 
     @app.get("/calculator", response_class=HTMLResponse)
     def calculator_page(request: Request):

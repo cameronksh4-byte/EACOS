@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Service estimate · {{ o.title }}{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="muted small"><a href="/opportunities/{{ o.id }}">← {{ o.title }}</a></p>
+  <div class="row spread">
+    <h1>Service estimate</h1>
+    <span class="small muted">{{ o.solicitation_number or o.notice_id }} · respond by {{ due(o.response_deadline) }} · NAICS {{ o.naics or '—' }} / PSC {{ o.psc or '—' }}</span>
+  </div>
+  <p class="small muted">For services and construction: your crew's hours, subcontractor quotes, materials and equipment.
+    Prices are set by fixed rules. Labor costs the wage plus {{ '%g'|format(settings.service_payroll_burden_pct) }}% payroll burden
+    (FICA, unemployment, workers' comp) plus the fringe; SCA work adds {{ '%g'|format(settings.service_paid_leave_pct) }}% for holidays
+    and vacation. Overhead {{ '%g'|format(settings.service_overhead_pct) }}% on labor, G&amp;A {{ '%g'|format(settings.service_ga_pct) }}%
+    on all costs, profit {{ '%g'|format(settings.service_profit_pct) }}% on total cost. Construction at or over
+    {{ settings.bond_threshold|money }} adds a {{ '%g'|format(settings.bond_rate_pct) }}% bond premium. Option years rise by the
+    escalation rate. The floor is {{ '%g'|format(settings.service_margin_floor_pct) }}% margin and {{ settings.min_profit_dollars|money }} profit;
+    under it but still profitable is flagged for your review.
+    Take the wage and fringe for each labor category from the wage determination attached to the solicitation (SCA: wage + health &amp; welfare;
+    Davis-Bacon: wage + fringe). Changes save when you leave a field.</p>
+</section>
+
+<form id="svc" class="card" hx-post="/opportunities/{{ o.id }}/service-estimate" hx-target="#svc-result" hx-swap="outerHTML"
+      hx-trigger="change, submit" hx-on::after-request="if (this.dataset.reload) location.reload()">
+  <h2>Contract</h2>
+  <div class="fields">
+    <label>Work type
+      <select name="work_type" onchange="this.form.dataset.reload = 1" title="Sets the limit on subcontracting: services 50%, specialty trade 75%, general construction 85% to subs that are not SDVOSBs.">
+        {% for v, label in WORK_TYPES %}<option value="{{ v }}" {% if v == est.inputs.work_type.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+    <label>Wage determination
+      <select name="wage_rule" onchange="this.form.dataset.reload = 1">
+        {% for w in WAGE_RULES %}<option value="{{ w }}" {% if w == est.inputs.wage_rule.value %}selected{% endif %}>{{ {'SCA': 'Service Contract Act (SCA)', 'DBA': 'Davis-Bacon (DBA)', 'none': 'None'}[w] }}</option>{% endfor %}
+      </select></label>
+    <label>Option years<input name="option_years" value="{{ est.inputs.option_years }}" inputmode="numeric" size="3"></label>
+    <label>Escalation % per option year<input name="escalation_pct" value="{{ '%g'|format(est.inputs.escalation_pct) if est.inputs.escalation_pct is not none else '' }}" inputmode="decimal" placeholder="{{ '%g'|format(settings.service_escalation_pct) }} (default)"></label>
+    <label>Price to beat (incumbent's base year)<input name="price_to_beat" value="{{ '%.2f'|format(est.inputs.price_to_beat) if est.inputs.price_to_beat else '' }}" inputmode="decimal" placeholder="$ from USAspending" title="The incumbent's last annual award for the same work. You will be priced {{ '%g'|format(settings.market_undercut_pct) }}% under it when that is below the rules price."></label>
+    <label class="check"><span><input type="checkbox" name="set_aside" value="1" {% if est.inputs.set_aside %}checked{% endif %}> Set-aside (limits on subcontracting apply)</span></label>
+    <label class="wide">Notes<input name="notes" value="{{ est.inputs.notes }}" placeholder="wage determination number and revision, site visit date, sub names"></label>
+  </div>
+
+  <h2>Cost lines (base year)</h2>
+  <div class="table-wrap"><table class="est-lines">
+    <thead><tr><th>#</th><th>Type</th><th>CLIN</th><th>Description</th><th>Hours / yr</th><th>Wage / hr</th><th>{{ 'H&W' if est.inputs.wage_rule.value == 'SCA' else 'Fringe' }} / hr</th><th>Amount</th><th>SDVOSB sub</th><th></th></tr></thead>
+    <tbody>
+    {% for l in est.lines %}{% set p = 'l' ~ l.id ~ '_' %}{% set labor = l.category.value == 'labor' %}
+      <tr>
+        <td class="num">{{ l.line_no }}</td>
+        <td><select name="{{ p }}category" onchange="this.form.dataset.reload = 1" aria-label="Type line {{ l.line_no }}">
+          {% for v, label in SERVICE_CATEGORIES %}<option value="{{ v }}" {% if v == l.category.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></td>
+        <td><input name="{{ p }}clin" value="{{ l.clin }}" size="5" aria-label="CLIN line {{ l.line_no }}"></td>
+        <td><input name="{{ p }}description" value="{{ l.description }}" class="wide-input" aria-label="Description line {{ l.line_no }}" placeholder="{{ 'labor category, e.g. Janitor (11150)' if labor else 'what it is and who quoted it' }}"></td>
+        {% if labor %}
+        <td><input name="{{ p }}hours" value="{{ '%g'|format(l.hours) if l.hours is not none else '' }}" size="7" inputmode="decimal" aria-label="Hours line {{ l.line_no }}" title="Hours in the base year. One full-time person is about 2,080."></td>
+        <td><input name="{{ p }}wage_rate" value="{{ '%.2f'|format(l.wage_rate) if l.wage_rate is not none else '' }}" size="7" inputmode="decimal" placeholder="$" aria-label="Wage line {{ l.line_no }}"></td>
+        <td><input name="{{ p }}fringe_rate" value="{{ '%.2f'|format(l.fringe_rate) if l.fringe_rate is not none else '' }}" size="7" inputmode="decimal" placeholder="{{ '$' if est.inputs.wage_rule.value != 'none' else 'optional' }}" aria-label="Fringe line {{ l.line_no }}"></td>
+        <td class="muted small">—</td><td></td>
+        {% else %}
+        <td class="muted small">—</td><td class="muted small">—</td><td class="muted small">—</td>
+        <td><input name="{{ p }}amount" value="{{ '%.2f'|format(l.amount) if l.amount is not none else '' }}" size="9" inputmode="decimal" placeholder="$" aria-label="Amount line {{ l.line_no }}"></td>
+        <td>{% if l.category.value == 'subcontractor' %}<input type="checkbox" name="{{ p }}similarly_situated" value="1" {% if l.similarly_situated %}checked{% endif %} aria-label="Sub is an SDVOSB line {{ l.line_no }}" title="Check when the sub is also an SDVOSB (similarly situated): its work counts as yours.">{% endif %}</td>
+        {% endif %}
+        <td><button type="submit" class="link" form="del-{{ l.id }}" aria-label="Delete line {{ l.line_no }}">Delete</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="row">
+    <button type="submit">Save and price</button>
+    {% for v, label in SERVICE_CATEGORIES %}<button type="submit" class="secondary" form="add-{{ v }}">+ {{ label.split(' (')[0].split(' /')[0] }}</button>{% endfor %}
+  </div>
+  <div class="row">
+    <button type="submit" class="link" form="reset" onclick="return confirm('Start over with a blank labor and materials line? Your entries will be lost.')">Start over</button>
+    <button type="submit" class="link" form="discard" onclick="return confirm('Delete this service estimate? Use this when the notice is a product buy.')">Delete service estimate</button>
+  </div>
+</form>
+{% for l in est.lines %}<form id="del-{{ l.id }}" method="post" action="/opportunities/{{ o.id }}/service-estimate/lines/{{ l.id }}/delete" hidden></form>{% endfor %}
+{% for v, label in SERVICE_CATEGORIES %}<form id="add-{{ v }}" method="post" action="/opportunities/{{ o.id }}/service-estimate/lines" hidden><input type="hidden" name="category" value="{{ v }}"></form>{% endfor %}
+<form id="reset" method="post" action="/opportunities/{{ o.id }}/service-estimate/reset" hidden></form>
+<form id="discard" method="post" action="/opportunities/{{ o.id }}/service-estimate/reset" hidden><input type="hidden" name="then" value="detail"></form>
+
+{% include "partials/service_estimate_result.html" %}
+{% endblock %}

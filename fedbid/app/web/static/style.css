@@ -81,6 +81,8 @@ button:disabled { opacity: .5; cursor: default; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin: 8px 0; }
 .fields label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: 2px; }
 .fields label.wide { grid-column: 1 / -1; }
+.fields label.check { justify-content: flex-end; }
+.fields label.check span { display: flex; align-items: center; gap: 6px; color: var(--text); }
 
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }

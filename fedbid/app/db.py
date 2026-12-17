@@ -260,6 +260,50 @@ MIGRATIONS: list[str] = [
     ALTER TABLE estimate_lines_v3 RENAME TO estimate_lines;
     CREATE INDEX idx_estimate_lines_estimate ON estimate_lines (estimate_id, line_no);
     """,
+    # 4 — service / construction estimates: labor hours x burdened rate, subcontractor
+    # quotes, materials, equipment, wage determinations, bonding and option years.
+    f"""
+    CREATE TABLE service_estimates (
+        id INTEGER PRIMARY KEY,
+        opportunity_id INTEGER NOT NULL UNIQUE REFERENCES opportunities(id) ON DELETE CASCADE,
+        work_type TEXT NOT NULL DEFAULT 'services'
+            CHECK (work_type IN ('services', 'specialty_trade', 'general_construction')),
+        wage_rule TEXT NOT NULL DEFAULT 'SCA' CHECK (wage_rule IN ('SCA', 'DBA', 'none')),
+        set_aside INTEGER NOT NULL DEFAULT 0 CHECK (set_aside IN (0, 1)),
+        option_years INTEGER NOT NULL DEFAULT 0 CHECK (option_years BETWEEN 0 AND 9),
+        escalation_pct REAL CHECK (escalation_pct IS NULL OR (escalation_pct >= 0 AND escalation_pct <= 25)),
+        price_to_beat REAL CHECK (price_to_beat IS NULL OR price_to_beat > 0),
+        notes TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT 'INCOMPLETE' CHECK (verdict IN ('PASS', 'REVIEW', 'REJECT', 'INCOMPLETE')),
+        base_price REAL NOT NULL DEFAULT 0,
+        price_total REAL NOT NULL DEFAULT 0,
+        cost_total REAL NOT NULL DEFAULT 0,
+        net_profit REAL NOT NULL DEFAULT 0,
+        margin_pct REAL NOT NULL DEFAULT 0,
+        result_json TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    ){_STRICT};
+
+    CREATE TABLE service_estimate_lines (
+        id INTEGER PRIMARY KEY,
+        estimate_id INTEGER NOT NULL REFERENCES service_estimates(id) ON DELETE CASCADE,
+        line_no INTEGER NOT NULL,
+        category TEXT NOT NULL DEFAULT 'labor'
+            CHECK (category IN ('labor', 'subcontractor', 'materials', 'equipment', 'other')),
+        clin TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        hours REAL CHECK (hours IS NULL OR hours >= 0),
+        wage_rate REAL CHECK (wage_rate IS NULL OR wage_rate >= 0),
+        fringe_rate REAL CHECK (fringe_rate IS NULL OR fringe_rate >= 0),
+        amount REAL CHECK (amount IS NULL OR amount >= 0),
+        similarly_situated INTEGER NOT NULL DEFAULT 0 CHECK (similarly_situated IN (0, 1)),
+        base_price REAL,
+        line_total REAL
+    ){_STRICT};
+
+    CREATE INDEX idx_service_lines_estimate ON service_estimate_lines (estimate_id, line_no);
+    """,
 ]
 
 

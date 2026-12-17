@@ -1,0 +1,75 @@
+<section id="svc-result" class="card">
+  {% if error %}<p class="flag alert">{{ error }}</p>{% endif %}
+  <div class="row spread">
+    <h2>Result</h2>
+    <span class="verdict verdict-{{ r.verdict.value|lower }}">{{ r.verdict.value }}</span>
+  </div>
+  {% set rc = {'REJECT': 'alert', 'REVIEW': 'warning'}.get(r.verdict.value, 'info') %}
+  {% for reason in r.reasons %}<p class="flag {{ rc }} small">{{ reason }}</p>{% endfor %}
+  <div class="calc-out">
+    <div><span>Base-year price</span><b>{{ r.base_price|money }}</b>{% if r.price_basis == 'price_to_beat' %}<span class="muted small">price to beat −{{ '%g'|format(settings.market_undercut_pct) }}%</span>{% endif %}</div>
+    <div><span>Contract total{% if r.year_labels|length > 1 %} ({{ r.year_labels|length }} yrs){% endif %}</span><b>{{ r.price_total|money }}</b></div>
+    <div><span>Your cost</span><b>{{ r.cost_total|money }}</b></div>
+    <div><span>Net profit</span><b class="{{ 'neg' if r.net_profit < r.required_profit else 'pos' }}">{{ r.net_profit|money }}</b></div>
+    <div><span>Margin</span><b>{{ '%.1f'|format(r.margin_pct) }}%</b></div>
+    <div><span>Profit needed</span><b>{{ r.required_profit|money }}</b><span class="muted small">floor {{ '%g'|format(r.floor_pct) }}%</span></div>
+    <div><span>Paid to non-SDVOSB subs</span><b class="{{ 'neg' if r.los_pct is not none and r.los_pct > r.los_limit_pct else '' }}">{{ '%.1f'|format(r.los_pct) ~ '%' if r.los_pct is not none else '—' }}</b><span class="muted small">limit {{ '%g'|format(r.los_limit_pct) }}%</span></div>
+  </div>
+  {% if r.min_passing_base_price %}<p class="small">To pass, the base year must be at least <b>{{ r.min_passing_base_price|money }}</b>.</p>{% endif %}
+  <p class="small"><b>{{ r.acquisition_band or '—' }}</b>{% if r.rules_base_price and r.price_basis == 'price_to_beat' %} · rules price {{ r.rules_base_price|money }}{% endif %}{% if r.price_to_beat_target %} · price-to-beat target {{ r.price_to_beat_target|money }}{% endif %}</p>
+  {% for w in r.warnings %}<p class="flag warning small">{{ w }}</p>{% endfor %}
+
+  <h3>Base-year cost build-up</h3>
+  <div class="table-wrap"><table>
+    <tbody>
+      <tr><td>Labor (wage{% if r.paid_leave_pct %} + {{ '%g'|format(r.paid_leave_pct) }}% leave{% endif %} + {{ '%g'|format(r.payroll_burden_pct) }}% payroll burden + fringe)</td><td class="num">{{ r.labor_cost|money }}</td></tr>
+      <tr><td>Overhead ({{ '%g'|format(r.overhead_pct) }}% of labor)</td><td class="num">{{ r.overhead|money }}</td></tr>
+      <tr><td>Subcontractors</td><td class="num">{{ r.subcontract_cost|money }}</td></tr>
+      <tr><td>Materials</td><td class="num">{{ r.materials_cost|money }}</td></tr>
+      <tr><td>Equipment</td><td class="num">{{ r.equipment_cost|money }}</td></tr>
+      <tr><td>Other direct costs</td><td class="num">{{ r.other_cost|money }}</td></tr>
+      <tr><td>G&amp;A ({{ '%g'|format(r.ga_pct) }}% of all of the above)</td><td class="num">{{ r.ga|money }}</td></tr>
+      <tr><td>Bond premium{% if r.bond_required %} ({{ '%g'|format(r.bond_rate_pct) }}% of contract price){% else %} (not required){% endif %}</td><td class="num">{{ r.bond_premium|money }}</td></tr>
+    </tbody>
+    <tfoot><tr><th>Base-year cost</th><th class="num">{{ r.base_cost|money }}</th></tr>
+      <tr><th>Profit target {{ '%g'|format(r.profit_pct) }}% → rules price</th><th class="num">{{ r.rules_base_price|money }}</th></tr></tfoot>
+  </table></div>
+
+  {% if r.year_labels|length > 1 %}
+  <h3>By year (options rise {{ '%g'|format(r.escalation_pct) }}% a year)</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Year</th><th class="num">Price</th><th class="num">Cost</th><th class="num">Profit</th></tr></thead>
+    <tbody>{% for y in r.year_labels %}
+      <tr><td>{{ y }}</td><td class="num">{{ r.year_prices[loop.index0]|money }}</td><td class="num">{{ r.year_costs[loop.index0]|money }}</td><td class="num">{{ (r.year_prices[loop.index0] - r.year_costs[loop.index0])|money }}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th>Total</th><th class="num">{{ r.price_total|money }}</th><th class="num">{{ r.cost_total|money }}</th><th class="num">{{ r.net_profit|money }}</th></tr></tfoot>
+  </table></div>
+  {% endif %}
+
+  <h3>Quote sheet (CLIN order)</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>CLIN</th><th>Description</th><th>Type</th><th class="num">Hours</th><th class="num">Cost / hr</th><th class="num">Direct cost</th><th class="num">Rate / hr</th>
+      {% for y in r.year_labels %}<th class="num">{{ y }}</th>{% endfor %}{% if r.year_labels|length > 1 %}<th class="num">Total</th>{% endif %}</tr></thead>
+    <tbody>{% for p in r.lines %}
+      <tr><td>{{ p.clin or p.line_no }}</td><td>{{ p.description }}{% if p.category.value == 'subcontractor' and p.similarly_situated %} <span class="muted small">SDVOSB sub</span>{% endif %}</td>
+      <td>{{ SERVICE_CATEGORY_LABEL[p.category.value].split(' (')[0] }}</td>
+      <td class="num">{{ '%g'|format(p.hours) if p.hours is not none else '—' }}</td>
+      <td class="num">{{ p.cost_per_hour|money if p.cost_per_hour is not none else '—' }}</td>
+      <td class="num">{{ p.direct_cost|money if p.direct_cost is not none else '—' }}</td>
+      <td class="num"><b>{{ p.billing_rate|money if p.billing_rate is not none else '—' }}</b></td>
+      {% for y in r.year_labels %}<td class="num">{{ p.year_prices[loop.index0]|money if p.year_prices|length > loop.index0 else '—' }}</td>{% endfor %}
+      {% if r.year_labels|length > 1 %}<td class="num">{{ p.line_total|money if p.line_total is not none else '—' }}</td>{% endif %}</tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th colspan="7">Total</th>{% for y in r.year_labels %}<th class="num">{{ r.year_prices[loop.index0]|money }}</th>{% endfor %}{% if r.year_labels|length > 1 %}<th class="num">{{ r.price_total|money }}</th>{% endif %}</tr></tfoot>
+  </table></div>
+  <div class="row">
+    {% if r.verdict.value == 'PASS' %}
+      <a class="button" href="/opportunities/{{ o.id }}/service-estimate/quote-sheet.csv">Download quote sheet (CSV)</a>
+    {% elif r.verdict.value == 'REVIEW' %}
+      <a class="button secondary" href="/opportunities/{{ o.id }}/service-estimate/quote-sheet.csv">Bid anyway: download quote sheet (CSV)</a>
+      <span class="small muted">Under the floor. Only if the job is worth it to you.</span>
+    {% else %}
+      <span class="small muted">The quote sheet unlocks when the estimate passes (or is flagged for review).</span>
+    {% endif %}
+  </div>
+</section>

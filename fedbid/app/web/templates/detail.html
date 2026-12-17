@@ -22,7 +22,10 @@
     </ul>
   </div>
   <p class="row">
-    <a class="button" href="/opportunities/{{ o.id }}/estimate">Estimate{% if estimate %} · {{ estimate.verdict }} {{ estimate.price_total|money }}{% endif %}</a>
+    {% set pe = estimates.get('product') %}{% set se = estimates.get('service') %}
+    {% set product_btn %}<a class="button{{ ' secondary' if service_first else '' }}" href="/opportunities/{{ o.id }}/estimate">Product estimate{% if pe %} · {{ pe.verdict }} {{ pe.price_total|money }}{% endif %}</a>{% endset %}
+    {% set service_btn %}<a class="button{{ '' if service_first else ' secondary' }}" href="/opportunities/{{ o.id }}/service-estimate">Service estimate{% if se %} · {{ se.verdict }} {{ se.price_total|money }}{% endif %}</a>{% endset %}
+    {% if service_first %}{{ service_btn }}{{ product_btn }}{% else %}{{ product_btn }}{{ service_btn }}{% endif %}
     {% if o.ui_link %}<a class="button secondary" href="{{ o.ui_link }}" target="_blank" rel="noopener">Open on SAM.gov</a>{% endif %}
     {% for c in o.contacts %}{% if c.email %}<a class="button secondary" href="mailto:{{ c.email }}">Email {{ c.name or c.email }}</a>{% endif %}{% endfor %}
   </p>

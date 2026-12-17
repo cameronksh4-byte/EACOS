@@ -8,6 +8,11 @@
     python main.py estimate ID [--cost 1=12.50] [--freight 1=20] [--freight-total 45]
                               [--market 1=14.99] [--qty 1=10] [--type 1=hvac_filters] [--csv FILE]
                               exit code: 0 PASS, 4 REVIEW, 3 REJECT/INCOMPLETE
+    python main.py service-estimate ID [--work-type services] [--wage-rule SCA] [--set-aside yes]
+                              [--options 4] [--escalation 3] [--beat 98000]
+                              [--add "labor:Janitor"] [--hours 1=2080] [--wage 1=15.40] [--fringe 1=5.36]
+                              [--amount 2=1200] [--category 2=subcontractor] [--ss 2=yes] [--csv FILE]
+                              exit code: 0 PASS, 4 REVIEW, 3 REJECT/INCOMPLETE
     python main.py init-db | quota | purge-mock
 """
 from __future__ import annotations
@@ -205,6 +210,161 @@ def cmd_estimate(args: argparse.Namespace) -> int:
     return {"PASS": 0, "REVIEW": 4}.get(r.verdict.value, 3)
 
 
+def _num(value: str) -> float | None:
+    value = value.replace("$", "").replace(",", "").strip()
+    return float(value) if value else None
+
+
+def _yes(value: str) -> bool:
+    v = value.strip().lower()
+    if v in ("yes", "y", "true", "1", "on"):
+        return True
+    if v in ("no", "n", "false", "0", "off", ""):
+        return False
+    raise ValueError(f"expected yes or no, got {value!r}")
+
+
+def cmd_service_estimate(args: argparse.Namespace) -> int:
+    from app import repository as repo
+    from app.config import get_settings
+    from app.db import get_conn
+    from app.schemas import ServiceCategory, ServiceLineIn, WageRule, WorkType
+    from app.services import service_estimator
+
+    settings = get_settings()
+    try:
+        fields = {
+            "hours": _pairs(args.hours, "hours"),
+            "wage_rate": _pairs(args.wage, "wage"),
+            "fringe_rate": _pairs(args.fringe, "fringe"),
+            "amount": _pairs(args.amount, "amount"),
+        }
+        categories = _pairs(args.category, "category")
+        ss = _pairs(args.ss, "ss")
+        clins = _pairs(args.clin, "clin")
+        descs = _pairs(args.desc, "desc")
+        adds = []
+        for raw in args.add or []:
+            cat, _, desc = raw.partition(":")
+            adds.append(ServiceLineIn(category=ServiceCategory(cat.strip()), description=desc.strip()))
+        work_type = WorkType(args.work_type) if args.work_type else None
+        wage_rule = WageRule(args.wage_rule) if args.wage_rule else None
+        set_aside = _yes(args.set_aside) if args.set_aside is not None else None
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        print(f"Categories: {', '.join(c.value for c in ServiceCategory)}. Work types: "
+              f"{', '.join(w.value for w in WorkType)}. Wage rules: {', '.join(w.value for w in WageRule)}.",
+              file=sys.stderr)
+        return 2
+
+    with get_conn() as conn:
+        detail = repo.get_opportunity(conn, args.id)
+        if detail is None:
+            print(f"No opportunity with id {args.id}. Find ids on the dashboard or with the API.", file=sys.stderr)
+            return 1
+        est = repo.get_service_estimate(conn, args.id, settings)
+        if est is None:
+            est = repo.create_service_estimate(conn, args.id, service_estimator.seed_lines(detail),
+                                               service_estimator.default_inputs(detail), settings=settings)
+            print(f"Created a service estimate with {len(est.lines)} line(s). Fill in hours, wages and amounts.")
+        for line in adds:
+            est = repo.add_service_line(conn, args.id, line, settings=settings)
+        by_no = {line.line_no: line for line in est.lines}
+        touched = set(categories) | set(ss) | set(clins) | set(descs)
+        for d in fields.values():
+            touched |= set(d)
+        unknown = sorted(touched - set(by_no))
+        if unknown:
+            print(f"Unknown line number(s): {unknown}. This estimate has lines 1-{len(est.lines)}.", file=sys.stderr)
+            return 2
+        updates = {}
+        try:
+            for no in sorted(touched):
+                line = by_no[no]
+                data = line.model_dump(exclude={"id", "line_no"})
+                for key, values in fields.items():
+                    if no in values:
+                        data[key] = _num(values[no])
+                if no in categories:
+                    data["category"] = ServiceCategory(categories[no])
+                if no in ss:
+                    data["similarly_situated"] = _yes(ss[no])
+                if no in clins:
+                    data["clin"] = clins[no]
+                if no in descs:
+                    data["description"] = descs[no]
+                updates[line.id] = ServiceLineIn(**data)
+            changes = {}
+            if work_type is not None:
+                changes["work_type"] = work_type
+            if wage_rule is not None:
+                changes["wage_rule"] = wage_rule
+            if set_aside is not None:
+                changes["set_aside"] = set_aside
+            if args.options is not None:
+                changes["option_years"] = args.options
+            if args.escalation is not None:
+                changes["escalation_pct"] = args.escalation if args.escalation >= 0 else None
+            if args.beat is not None:
+                changes["price_to_beat"] = args.beat if args.beat > 0 else None
+            inputs = est.inputs.model_validate({**est.inputs.model_dump(), **changes}) if changes else None
+        except ValueError as exc:
+            print(f"Bad value: {exc}", file=sys.stderr)
+            return 2
+        if updates or inputs is not None:
+            est = repo.save_service_estimate(conn, args.id, inputs, updates, settings=settings)
+
+    r = est.result
+    i = est.inputs
+    print(f"{detail.title}")
+    print(f"  {detail.solicitation_number or detail.notice_id} · due {detail.response_deadline or '-'}")
+    print(f"  {i.work_type.value.replace('_', ' ')} · wage rule {i.wage_rule.value} · "
+          f"{'set-aside' if i.set_aside else 'not a set-aside'} · {i.option_years} option year(s) at "
+          f"{r.escalation_pct:g}%")
+    print()
+    print(f"{'#':>2}  {'CLIN':<6} {'Type':<14} {'Description':<28} {'Hours':>7} {'Wage':>8} {'Fringe':>8}"
+          f" {'Amount':>11} {'Cost/hr':>8} {'Rate/hr':>8} {'Base year':>11}")
+    for line, p in zip(est.lines, r.lines):
+        desc = (p.description[:27] + "…") if len(p.description) > 28 else p.description
+        labor = line.category == ServiceCategory.LABOR
+        cat = line.category.value + ("*" if line.similarly_situated and line.category == ServiceCategory.SUBCONTRACTOR else "")
+        print(f"{p.line_no:>2}  {p.clin:<6} {cat:<14} {desc:<28}"
+              f" {(f'{line.hours:g}' if line.hours is not None else '?') if labor else '':>7}"
+              f" {(_money(line.wage_rate) or '?') if labor else '':>8}"
+              f" {(_money(line.fringe_rate) or '?') if labor else '':>8}"
+              f" {'' if labor else (_money(line.amount) or '?'):>11}"
+              f" {_money(p.cost_per_hour):>8} {_money(p.billing_rate):>8} {_money(p.base_price):>11}")
+    if any(l.similarly_situated and l.category == ServiceCategory.SUBCONTRACTOR for l in est.lines):
+        print("  * SDVOSB (similarly situated) sub")
+    print()
+    print(f"Base-year cost: labor {_money(r.labor_cost)} + overhead {_money(r.overhead)} + subs "
+          f"{_money(r.subcontract_cost)} + materials {_money(r.materials_cost)} + equipment {_money(r.equipment_cost)}"
+          f" + other {_money(r.other_cost)} + G&A {_money(r.ga)}"
+          + (f" + bond {_money(r.bond_premium)}" if r.bond_required else "") + f" = {_money(r.base_cost)}")
+    for label, price, cost in zip(r.year_labels, r.year_prices, r.year_costs):
+        print(f"  {label:<14} price {_money(price):>13}   cost {_money(cost):>13}")
+    print(f"Contract total {_money(r.price_total)}   cost {_money(r.cost_total)}   profit {_money(r.net_profit)}"
+          f"   margin {r.margin_pct:.1f}% (floor {r.floor_pct:g}%)")
+    los = f"{r.los_pct:.1f}%" if r.los_pct is not None else "over 100%"
+    print(f"Paid to non-SDVOSB subs: {los} (limit {r.los_limit_pct:g}%)")
+    if r.min_passing_base_price:
+        print(f"Base-year price needed to pass: {_money(r.min_passing_base_price)}")
+    print(f"VERDICT: {r.verdict.value}")
+    for reason in r.reasons:
+        print(f"  - {reason}")
+    for warning in r.warnings:
+        print(f"  ! {warning}")
+    if args.csv:
+        if r.verdict.value not in ("PASS", "REVIEW"):
+            print("Quote sheet not written: the estimate has not passed.", file=sys.stderr)
+            return 1
+        with open(args.csv, "w", newline="", encoding="utf-8") as fh:
+            fh.write(service_estimator.quote_sheet_csv(r))
+        note = " (flagged for review: under the floor, bid only if it is worth it)" if r.verdict.value == "REVIEW" else ""
+        print(f"Quote sheet written to {args.csv}{note}")
+    return {"PASS": 0, "REVIEW": 4}.get(r.verdict.value, 3)
+
+
 def cmd_init_db(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.db import init_db
@@ -280,6 +440,29 @@ def build_parser() -> argparse.ArgumentParser:
     est.add_argument("--type", action="append", metavar="LINE=TYPE", help="set a line's product type")
     est.add_argument("--csv", metavar="FILE", help="write the quote sheet (only on PASS or REVIEW)")
     est.set_defaults(func=cmd_estimate)
+
+    svc = sub.add_parser("service-estimate",
+                         help="price a service or construction job: labor, subs, materials, equipment")
+    svc.add_argument("id", type=int, help="opportunity id (the number in /opportunities/ID)")
+    svc.add_argument("--work-type", choices=["services", "specialty_trade", "general_construction"])
+    svc.add_argument("--wage-rule", choices=["SCA", "DBA", "none"])
+    svc.add_argument("--set-aside", metavar="yes|no", help="limits on subcontracting apply")
+    svc.add_argument("--options", type=int, metavar="N", help="number of option years (0-9)")
+    svc.add_argument("--escalation", type=float, metavar="PCT", help="raise per option year (-1 uses the default)")
+    svc.add_argument("--beat", type=float, metavar="AMOUNT",
+                     help="incumbent's base-year price from USAspending (0 clears it)")
+    svc.add_argument("--add", action="append", metavar="CATEGORY:DESCRIPTION",
+                     help="add a line: labor, subcontractor, materials, equipment or other")
+    svc.add_argument("--hours", action="append", metavar="LINE=HOURS", help="labor hours in the base year")
+    svc.add_argument("--wage", action="append", metavar="LINE=RATE", help="hourly wage from the wage determination")
+    svc.add_argument("--fringe", action="append", metavar="LINE=RATE", help="hourly fringe / health & welfare")
+    svc.add_argument("--amount", action="append", metavar="LINE=AMOUNT", help="base-year cost of a non-labor line")
+    svc.add_argument("--category", action="append", metavar="LINE=CATEGORY", help="change a line's type")
+    svc.add_argument("--ss", action="append", metavar="LINE=yes|no", help="sub is an SDVOSB (similarly situated)")
+    svc.add_argument("--clin", action="append", metavar="LINE=CLIN", help="set a line's CLIN")
+    svc.add_argument("--desc", action="append", metavar="LINE=TEXT", help="set a line's description")
+    svc.add_argument("--csv", metavar="FILE", help="write the quote sheet (only on PASS or REVIEW)")
+    svc.set_defaults(func=cmd_service_estimate)
 
     sub.add_parser("schedule", help="stay running and do the daily scan at SCHEDULE_TIME").set_defaults(func=cmd_schedule)
     sub.add_parser("init-db", help="create or upgrade the database").set_defaults(func=cmd_init_db)

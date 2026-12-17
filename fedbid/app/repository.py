@@ -23,6 +23,10 @@ from app.schemas import (
     Quote,
     QuoteCreate,
     ScanResult,
+    ServiceEstimate,
+    ServiceInputs,
+    ServiceLine,
+    ServiceLineIn,
     SourcingAnalysis,
     Verdict,
 )
@@ -297,8 +301,8 @@ def list_opportunities(
 class BidRejected(Exception):
     """Raised when a bid whose estimate is REJECT or INCOMPLETE is moved to Quoted or Submitted.
 
-    REVIEW (under the floor on a thin-margin type such as medical or IT) is allowed through:
-    it is your call.
+    REVIEW (under the floor, but profitable) is allowed through: it is your call.
+    When an opportunity has both a product and a service estimate, the one saved last counts.
     """
 
 
@@ -313,11 +317,12 @@ def set_status(conn: sqlite3.Connection, opp_id: int, status: BidStatus, note: s
     if row["status"] == status.value:
         return True
     if status in GATED_STATUSES:
-        estimate = get_estimate(conn, opp_id, settings)
-        if estimate is not None and estimate.result.verdict not in (Verdict.PASS, Verdict.REVIEW):
+        active = active_estimate(conn, opp_id, settings)
+        if active is not None and active[1].result.verdict not in (Verdict.PASS, Verdict.REVIEW):
+            kind, estimate = active
             detail = " ".join(estimate.result.reasons[:2])
             raise BidRejected(
-                f"Can't move to {status.value}: the estimate is {estimate.result.verdict.value}. {detail}".strip()
+                f"Can't move to {status.value}: the {kind} estimate is {estimate.result.verdict.value}. {detail}".strip()
             )
     now = utcnow_iso()
     with transaction(conn):
@@ -647,13 +652,174 @@ def delete_estimate(conn: sqlite3.Connection, opp_id: int) -> bool:
     return cur.rowcount > 0
 
 
-def estimate_verdicts(conn: sqlite3.Connection, opp_ids: list[int]) -> dict[int, dict[str, Any]]:
-    """Stored verdict and total per opportunity (snapshot from the last save), for lists and briefs."""
+def estimate_summaries(conn: sqlite3.Connection, opp_ids: list[int]) -> dict[int, dict[str, dict[str, Any]]]:
+    """Stored verdict and total of each kind of estimate per opportunity: {id: {"product": {...}, "service": {...}}}."""
     if not opp_ids:
         return {}
     marks = ", ".join("?" for _ in opp_ids)
+    out: dict[int, dict[str, dict[str, Any]]] = {}
+    for kind, table in (("product", "estimates"), ("service", "service_estimates")):
+        rows = conn.execute(
+            f"SELECT opportunity_id, verdict, price_total, margin_pct, updated_at FROM {table}"
+            f" WHERE opportunity_id IN ({marks})", opp_ids,
+        ).fetchall()
+        for r in rows:
+            out.setdefault(r["opportunity_id"], {})[kind] = {**dict(r), "kind": kind}
+    return out
+
+
+def estimate_verdicts(conn: sqlite3.Connection, opp_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Verdict and total of the estimate saved last per opportunity (product or service), for lists and briefs."""
+    return {opp_id: max(kinds.values(), key=lambda k: k["updated_at"])
+            for opp_id, kinds in estimate_summaries(conn, opp_ids).items()}
+
+
+def active_estimate(conn: sqlite3.Connection, opp_id: int, settings: Any = None):
+    """("product" | "service", estimate re-priced now) for the estimate saved last, or None."""
+    latest = estimate_verdicts(conn, [opp_id]).get(opp_id)
+    if latest is None:
+        return None
+    if latest["kind"] == "service":
+        return "service", get_service_estimate(conn, opp_id, settings)
+    return "product", get_estimate(conn, opp_id, settings)
+
+
+# ---------------------------------------------------------------------------
+# Service / construction estimates
+# ---------------------------------------------------------------------------
+
+_SVC_FIELDS = list(ServiceLineIn.model_fields.keys())
+_SVC_INPUTS = list(ServiceInputs.model_fields.keys())
+
+
+def _service_row(conn: sqlite3.Connection, opp_id: int) -> Optional[sqlite3.Row]:
+    return conn.execute("SELECT * FROM service_estimates WHERE opportunity_id = ?", (opp_id,)).fetchone()
+
+
+def _service_lines(conn: sqlite3.Connection, estimate_id: int) -> list[ServiceLine]:
     rows = conn.execute(
-        f"SELECT opportunity_id, verdict, price_total, margin_pct FROM estimates WHERE opportunity_id IN ({marks})",
-        opp_ids,
+        "SELECT * FROM service_estimate_lines WHERE estimate_id = ? ORDER BY line_no, id", (estimate_id,)
     ).fetchall()
-    return {r["opportunity_id"]: dict(r) for r in rows}
+    return [ServiceLine(id=r["id"], line_no=r["line_no"], **{k: r[k] for k in _SVC_FIELDS}) for r in rows]
+
+
+def _service_inputs(row: sqlite3.Row) -> ServiceInputs:
+    return ServiceInputs(**{k: row[k] for k in _SVC_INPUTS})
+
+
+def get_service_estimate(conn: sqlite3.Connection, opp_id: int, settings: Any = None) -> Optional[ServiceEstimate]:
+    """Load a service estimate and price it with the current rules (None if there is none)."""
+    from app.config import get_settings
+    from app.services.service_estimator import price_service_estimate
+
+    row = _service_row(conn, opp_id)
+    if row is None:
+        return None
+    lines = _service_lines(conn, row["id"])
+    inputs = _service_inputs(row)
+    result = price_service_estimate(lines, inputs, settings or get_settings())
+    return ServiceEstimate(id=row["id"], opportunity_id=opp_id, inputs=inputs, lines=lines, result=result,
+                           created_at=row["created_at"], updated_at=row["updated_at"])
+
+
+def _insert_service_lines(conn: sqlite3.Connection, estimate_id: int, lines: list[ServiceLineIn], start: int) -> None:
+    cols = ", ".join(_SVC_FIELDS)
+    marks = ", ".join("?" for _ in _SVC_FIELDS)
+    for n, line in enumerate(lines, start=start):
+        data = line.model_dump(mode="json")
+        conn.execute(
+            f"INSERT INTO service_estimate_lines (estimate_id, line_no, {cols}) VALUES (?, ?, {marks})",
+            (estimate_id, n, *[data[k] for k in _SVC_FIELDS]),
+        )
+
+
+def create_service_estimate(conn: sqlite3.Connection, opp_id: int, lines: list[ServiceLineIn],
+                            inputs: Optional[ServiceInputs] = None, settings: Any = None) -> ServiceEstimate:
+    """Create the opportunity's service estimate (or return the existing one unchanged)."""
+    existing = get_service_estimate(conn, opp_id, settings)
+    if existing is not None:
+        return existing
+    data = (inputs or ServiceInputs()).model_dump(mode="json")
+    now = utcnow_iso()
+    with transaction(conn):
+        cur = conn.execute(
+            f"INSERT INTO service_estimates (opportunity_id, {', '.join(_SVC_INPUTS)}, created_at, updated_at)"
+            f" VALUES (?, {', '.join('?' for _ in _SVC_INPUTS)}, ?, ?)",
+            (opp_id, *[data[k] for k in _SVC_INPUTS], now, now),
+        )
+        _insert_service_lines(conn, cur.lastrowid, lines, start=1)
+    return save_service_estimate(conn, opp_id, settings=settings)
+
+
+def save_service_estimate(conn: sqlite3.Connection, opp_id: int, inputs: Optional[ServiceInputs] = None,
+                          line_updates: Optional[dict[int, ServiceLineIn]] = None,
+                          settings: Any = None) -> ServiceEstimate:
+    """Apply edits, re-price with the fixed rules and store the priced snapshot."""
+    from app.config import get_settings
+    from app.services.service_estimator import price_service_estimate
+
+    row = _service_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No service estimate for opportunity {opp_id}")
+    settings = settings or get_settings()
+    with transaction(conn):
+        if inputs is not None:
+            data = inputs.model_dump(mode="json")
+            conn.execute(
+                f"UPDATE service_estimates SET {', '.join(k + ' = ?' for k in _SVC_INPUTS)} WHERE id = ?",
+                (*[data[k] for k in _SVC_INPUTS], row["id"]),
+            )
+        for line_id, line in (line_updates or {}).items():
+            data = line.model_dump(mode="json")
+            conn.execute(
+                f"UPDATE service_estimate_lines SET {', '.join(k + ' = ?' for k in _SVC_FIELDS)}"
+                " WHERE id = ? AND estimate_id = ?",
+                (*[data[k] for k in _SVC_FIELDS], line_id, row["id"]),
+            )
+        row = _service_row(conn, opp_id)
+        lines = _service_lines(conn, row["id"])
+        cur_inputs = _service_inputs(row)
+        result = price_service_estimate(lines, cur_inputs, settings)
+        for line, priced in zip(lines, result.lines):
+            conn.execute("UPDATE service_estimate_lines SET base_price = ?, line_total = ? WHERE id = ?",
+                         (priced.base_price, priced.line_total, line.id))
+        now = utcnow_iso()
+        conn.execute(
+            "UPDATE service_estimates SET verdict = ?, base_price = ?, price_total = ?, cost_total = ?,"
+            " net_profit = ?, margin_pct = ?, result_json = ?, updated_at = ? WHERE id = ?",
+            (result.verdict.value, result.base_price, result.price_total, result.cost_total, result.net_profit,
+             result.margin_pct, result.model_dump_json(), now, row["id"]),
+        )
+    return ServiceEstimate(id=row["id"], opportunity_id=opp_id, inputs=cur_inputs, lines=lines, result=result,
+                           created_at=row["created_at"], updated_at=now)
+
+
+def add_service_line(conn: sqlite3.Connection, opp_id: int, line: ServiceLineIn,
+                     settings: Any = None) -> ServiceEstimate:
+    row = _service_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No service estimate for opportunity {opp_id}")
+    last = conn.execute("SELECT COALESCE(MAX(line_no), 0) FROM service_estimate_lines WHERE estimate_id = ?",
+                        (row["id"],)).fetchone()[0]
+    with transaction(conn):
+        _insert_service_lines(conn, row["id"], [line], start=last + 1)
+    return save_service_estimate(conn, opp_id, settings=settings)
+
+
+def delete_service_line(conn: sqlite3.Connection, opp_id: int, line_id: int,
+                        settings: Any = None) -> ServiceEstimate:
+    row = _service_row(conn, opp_id)
+    if row is None:
+        raise KeyError(f"No service estimate for opportunity {opp_id}")
+    with transaction(conn):
+        conn.execute("DELETE FROM service_estimate_lines WHERE id = ? AND estimate_id = ?", (line_id, row["id"]))
+        ids = [r[0] for r in conn.execute(
+            "SELECT id FROM service_estimate_lines WHERE estimate_id = ? ORDER BY line_no, id", (row["id"],))]
+        for n, lid in enumerate(ids, start=1):
+            conn.execute("UPDATE service_estimate_lines SET line_no = ? WHERE id = ?", (n, lid))
+    return save_service_estimate(conn, opp_id, settings=settings)
+
+
+def delete_service_estimate(conn: sqlite3.Connection, opp_id: int) -> bool:
+    cur = conn.execute("DELETE FROM service_estimates WHERE opportunity_id = ?", (opp_id,))
+    return cur.rowcount > 0

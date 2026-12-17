@@ -165,6 +165,17 @@ class Settings(BaseModel):
     freight_min_dollars: float = Field(25.0, ge=0)
     card_fee_pct: float = Field(3.0, ge=0, lt=50)  # added to bids at or under the micro-purchase threshold
 
+    # --- Service / construction estimator -------------------------------
+    service_payroll_burden_pct: float = Field(15.0, ge=0, le=100)   # FICA, FUTA, SUTA, workers' comp on wages
+    service_paid_leave_pct: float = Field(6.0, ge=0, le=50)         # SCA holidays + vacation on wages and H&W
+    service_overhead_pct: float = Field(15.0, ge=0, le=200)         # on direct labor
+    service_ga_pct: float = Field(8.0, ge=0, le=100)                # on all costs
+    service_profit_pct: float = Field(12.0, ge=0, le=100)           # on total cost
+    service_margin_floor_pct: float = Field(10.0, ge=0, lt=100)
+    service_escalation_pct: float = Field(3.0, ge=0, le=25)         # per option year
+    bond_rate_pct: float = Field(2.5, ge=0, lt=20)                  # performance + payment bond premium
+    bond_threshold: float = Field(150_000.0, ge=0)                  # Miller Act bonds on construction
+
     # --- Briefing & scheduler -------------------------------------------
     brief_window_hours: int = Field(48, ge=1)
     brief_max_items: int = Field(15, ge=1)
@@ -300,6 +311,15 @@ def load_settings() -> Settings:
         freight_default_pct=_float("FREIGHT_DEFAULT_PCT", 8.0),
         freight_min_dollars=_float("FREIGHT_MIN_DOLLARS", 25.0),
         card_fee_pct=_float("CARD_FEE_PCT", 3.0),
+        service_payroll_burden_pct=_float("SERVICE_PAYROLL_BURDEN_PCT", 15.0),
+        service_paid_leave_pct=_float("SERVICE_PAID_LEAVE_PCT", 6.0),
+        service_overhead_pct=_float("SERVICE_OVERHEAD_PCT", 15.0),
+        service_ga_pct=_float("SERVICE_GA_PCT", 8.0),
+        service_profit_pct=_float("SERVICE_PROFIT_PCT", 12.0),
+        service_margin_floor_pct=_float("SERVICE_MARGIN_FLOOR_PCT", 10.0),
+        service_escalation_pct=_float("SERVICE_ESCALATION_PCT", 3.0),
+        bond_rate_pct=_float("BOND_RATE_PCT", 2.5),
+        bond_threshold=_float("BOND_THRESHOLD", 150_000.0),
         brief_window_hours=_int("BRIEF_WINDOW_HOURS", 48),
         brief_max_items=_int("BRIEF_MAX_ITEMS", 15),
         schedule_time=os.getenv("SCHEDULE_TIME") or "06:30",
